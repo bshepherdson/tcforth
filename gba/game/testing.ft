@@ -1,0 +1,112 @@
+\ Run the Forth system tests on the GBA, with output as colours on the BG map.
+
+\ Setting up three background tiles: solid blocks that are transparent, red
+\ and green.
+
+REQUIRE ../../test_cmp/suite.ft
+
+0 CONSTANT CIX_TRANSPARENT
+1 CONSTANT CIX_RED
+2 CONSTANT CIX_GREEN
+
+0 CONSTANT TILE_TRANSPARENT
+1 CONSTANT TILE_RED
+2 CONSTANT TILE_GREEN
+
+vram     CONSTANT tile-data
+vram+16k CONSTANT tile-map
+
+\ "CELLS" for 4bpp tiles, which are 8x8p and 2 pixels to a byte = 32B
+: tiles ( u-tiles -- u-bytes ) 5 lshift ;
+
+\ Addressing 4bpp BG tile data
+: th-tile ( i -- addr ) tiles vram + ;
+
+: filled-row ( cix -- u-row )
+  0 8 0 DO 4 lshift   over or LOOP ;
+
+\ Writes the tile data for a solid single-colour tile.
+: filled-tile ( cix tile# -- )
+  >R filled-row R> ( u-row tile# )
+  8 0 DO 2dup th-tile !   cell+ LOOP 2drop ;
+
+: init-tiles ( -- )
+  CIX_TRANSPARENT TILE_TRANSPARENT filled-tile
+  CIX_RED         TILE_RED         filled-tile
+  CIX_GREEN       TILE_GREEN       filled-tile ;
+
+\ Using palette 0's first three colours.
+: init-palettes ( -- )
+  \ Background/transparent is medium grey.
+  %010000100001000   CIX_TRANSPARENT th-bgcol1 h!
+  %000001111100000   CIX_GREEN       th-bgcol1 h!
+  %000000000011111   CIX_RED         th-bgcol1 h! ;
+
+
+32 32 * CONSTANT units/tile-map
+
+\ IWRAM true storage for the test results
+CREATE test-results   units/tile-map 2 * allot
+
+: init-test-results ( -- )
+  test-results units/tile-map TILE_TRANSPARENT fill16 ;
+
+\ Flip the back buffer of test results onto the screen.
+: flip-test-results ( -- )
+  test-results tile-map units/tile-map move16 ;
+
+
+\ The screen is 240x160p and the tiles are 8x8p.
+\ The tiled backgrounds are 32x32t = 256x256p, so the viewing area is
+\ 240/8 = 30t wide.
+30 CONSTANT tiles/row
+
+VARIABLE res-x
+VARIABLE res-y
+
+: xy>off ( tiles-x tiles-y -- offset ) 5 lshift   +   1 lshift ;
+: next-result ( -- 'h ) res-x @ res-y @   xy>off   test-results + ;
+
+: result-cr ( -- ) res-x OFF   1 res-y +! ;
+
+: result++ ( -- )
+  res-x @ 1+   dup res-x !   ( x' )
+  tiles/row >= IF result-cr THEN ;
+
+: result-success ( -- ) TILE_GREEN next-result h!   result++ ;
+
+: result-fail ( c-addr u -- ) 2drop
+  TILE_RED next-result h!
+  result++ ;
+
+\ 32x32 tiles, 4bpp tiles, always using palette 0.
+: init-test-screen ( -- )
+  res-x OFF   res-y OFF
+
+  \ Setting up BG0: mode 0 (tiled, 32x32t)
+  0 bg-mode                    \ BG mode 0
+  dispcnt-force-blank or       \ Force blank for now
+  0 th-bg? or                  \ BG0 on; others off
+  io-dispcnt h!
+
+  0 io-dispstat h!
+
+  \ BG0CNT - not needed in bitmap modes.
+  0 bgcnt-priority             \ Top priority
+  vram bgcnt-tile-base or      \ Tile data at the top of VRAM.
+  vram+16k bgcnt-tilemap or    \ Tilemap after them
+  bgcnt-size-text-256x256 or   \ Basic size
+  0 th-bgcnt h! ;
+
+: run-gba-tests ( -- )
+  init-tiles
+  init-palettes
+  init-test-screen    \ Force blank is set
+  init-test-results
+  \ ['] result-success IS emit-ok
+  \ ['] result-fail    IS emit-fail
+  \ ['] 2drop          IS suite-start
+  \ ['] result-cr      IS suite-done
+  \ run-test-suite
+  flip-test-results
+;

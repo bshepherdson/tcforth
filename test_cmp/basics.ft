@@ -119,10 +119,14 @@ decimal
   T{ 123 GR2 -> 123 }T
   T{  1S GR1 ->  1S }T ;
 
+S" basics" STRING "basics"
+
 : test-suite-basics ( -- )
+  "basics" suite-start
   test-assumptions
   test-bitwise
   test-small-shifts
   test-big-shifts
   test-stack-ops
-  test-return-stack ;
+  test-return-stack
+  suite-done ;

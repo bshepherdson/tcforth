@@ -1,6 +1,7 @@
 \ Entry point for the GBA game parts!
 \ No COLD on a non-interactive system, we need to set up the entry point.
 host REQUIRE display.ft
+target REQUIRE testing.ft
 
 target definitions
 
@@ -14,10 +15,8 @@ target definitions
 : game-start ( -- )
   \ $deadbeef break
   boot
-  init-display
-  the-frame
-  expose
-  main-loop ;
+  run-gba-tests
+  expose main-loop ;
 
 host T' game-start entry-point tcode!
 

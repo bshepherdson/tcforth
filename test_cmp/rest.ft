@@ -128,7 +128,9 @@ S" XY" STRING "XY"
   T{ GV1      -> 6 }T ;
 
 \ Test suite =================================================================
+S" rest" STRING "rest"
 : test-suite-rest ( -- )
+  "rest" suite-start
   test-memory-basics
   test-+!
   test-allot
@@ -138,4 +140,5 @@ S" XY" STRING "XY"
   test-begin-while-repeat
   test-begin-until
   test-case-stmts
-  test-value-to ;
+  test-value-to
+  suite-done ;

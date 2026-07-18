@@ -21,7 +21,7 @@ target :F (CREATE) ( "name" -- )
 
 host definitions
 \ Host-side CREATE, used by eg. : CONSTANT ... HOST ACTS: CREATE ... ;
-: CREATE ( "name" --    X: -- addr )   (tcreate) ,dovar t,pfa ;
+: CREATE ( "name" --    X: -- addr )   (tcreate) tdata-align ,dovar t,pfa ;
 target definitions
 
 target :F CREATE ( "name" --     X: -- addr )

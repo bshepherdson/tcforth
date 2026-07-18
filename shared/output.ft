@@ -87,4 +87,10 @@ target :F STRING ( c-addr u "name" --    X: -- c-addr u )
     tcode-align
     (TCREATE) ,docol swap tliteral tliteral exit, ;
 
+host [ELSE]
+
+\ Dummy "STRING" that just pushes two 0s.
+target :F STRING ( c-addr u "name" --    X: -- 0 0 ) ;
+  host acts: 2drop (TCREATE) ,docol 0 tliteral 0 tliteral exit, ;
+
 host [THEN]

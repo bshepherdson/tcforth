@@ -67,7 +67,7 @@ S" Initializers at: " type initializers hex. cr
 
 host
 : initializer, ( space -- )
-  code-space @
+  tcode-align code-space @
   initializers tcode@   tcode,
   initializers tcode!
   dup space>target-span ( space t-addr u-tchars )
@@ -82,6 +82,16 @@ host
     dup space>init-copy? @ IF dup initializer, THEN
     space>next @
   REPEAT ;
+
+\ Initializers pointer lives at $0800117c
+\
+\ Initializer 0: $08004d04
+\ next: $08004340
+\ dst:  $03000000
+\ len:  $000009b5
+\ body: $08004d10 ...    0x080056c5
+
+
 
 \ The initializers form a linked list of: [ next | dst | len | tchars... ]
 target definitions

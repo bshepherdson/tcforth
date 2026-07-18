@@ -69,8 +69,12 @@ $8000  allocate throw THERE-PTR CONSTANT iwram \ 32KiB
 $03000000 iwram ORG!                           \ Memory map
 iwram blank-space!                             \ Not in the ROM.
 
+\ TODO: Better discipline for the three classes of data:
+\ - read-only in ROM == code-space
+\ - initialized in IWRAM or EWRAM, with initializers
+\ - uninitialized in IWRAM or EWRAM, defaulting to zero.
+ewram copied!
+iwram copied!
+
 \ Use IWRAM as the default Forth data space.
 iwram TO data-space
-
-data-space copied! \ TODO: Remove this! But for now it's needed for CONSTANTs
-\ and VALUEs to work properly.

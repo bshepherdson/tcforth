@@ -86,10 +86,14 @@
   T{   7  -3  /MOD ->   1  -2 }T
   T{  -7  -3  /MOD ->  -1   2 }T ;
 
+S" arithmetic" STRING "arithmetic"
+
 : test-suite-arithmetic ( -- )
+  "arithmetic" suite-start
   test-+  test--
   test-1+ test-1-
   test-abs
   test-negate
   test-*
-  test-/mod ;
+  test-/mod
+  suite-done ;

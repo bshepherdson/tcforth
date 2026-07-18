@@ -42,7 +42,7 @@ host REQUIRE ../arm/lib.ft             \ Division etc. helpers
 \ Hardware stuff
 \ host REQUIRE serial.ft
 \ host REQUIRE terminal.ft
-\ host REQUIRE ../shared/output.ft
+host REQUIRE ../shared/output.ft
 host REQUIRE ../shared/error-messages.ft
 \ More hardware stuff
 \ host REQUIRE timers.ft

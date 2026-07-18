@@ -132,10 +132,13 @@
   T{ MAX-INT       0 MAX -> MAX-INT }T
   T{ MAX-INT MIN-INT MAX -> MAX-INT }T ;
 
+S" comparisons" STRING "comparisons"
 
 : test-suite-comparisons ( -- )
+  "comparisons" suite-start
   test-0= test-=
   test-0< test-<
   test->
   test-U<
-  test-min test-max ;
+  test-min test-max
+  suite-done ;

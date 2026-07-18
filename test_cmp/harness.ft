@@ -8,6 +8,16 @@ CREATE actual-results 32 cells allot
 VARIABLE start-depth
 VARIABLE error-xt
 
+DEFER emit-ok     ( -- )
+DEFER emit-fail   ( c-addr u -- )
+DEFER suite-start ( c-addr u -- )
+DEFER suite-done  ( -- )
+
+:noname $2e emit ; IS emit-ok     \ Printing a . is the default.
+:noname type cr ;  IS emit-fail   \ Print the message by default.
+' type             IS suite-start \ Print the suite's name first
+' cr               IS suite-done  \ And a CR after it
+
 \ Error handlers
 : error error-xt @ execute ;
 
@@ -43,4 +53,4 @@ S" WRONG NUMBER OF RESULTS: " STRING "miscount"
     THEN
   ELSE
     "miscount" error
-  THEN $2e emit ;
+  THEN emit-ok ;

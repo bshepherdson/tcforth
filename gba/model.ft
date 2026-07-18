@@ -100,7 +100,8 @@ code-space @ b,   \ A dummy jump for now that will be adjusted later.
 \ word-aligned! So ,dovar checks that, and all xts should be word-aligned, even
 \ though Thumb could support halfword alignment.
 : ,dovar ( -- )
-  code-space @ 3 and ABORT" ,dovar called with unaligned address"
+  code-space @ 3 and ABORT" ,dovar called with unaligned code-space"
+  data-space @ 3 and ABORT" ,dovar called with unaligned data-space"
 
   thumb
   {{ tos }}      push,

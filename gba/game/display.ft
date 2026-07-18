@@ -74,20 +74,29 @@ $4000 +   dup CONSTANT vram+32k
 $4000 +       CONSTANT vram+48k
 
 
+\ Palettes ===================================================================
+$05000000 CONSTANT bg-palette
+$05000200 CONSTANT obj-palette
+
+: th-bgcol1 ( col# -- 'h ) 2* bg-palette + ;
+: th-bgcol2 ( col# pal# -- 'h ) 4 lshift + th-bgcol1 ;
+: th-objcol1 ( col# -- 'h ) 2* obj-palette + ;
+: th-objcol2 ( col# pal# -- 'h ) 4 lshift + th-objcol1 ;
+
 \ Initialization =============================================================
 \ Base setup for initial testing: Simple bitmap.
 : init-display ( -- )
-  3 bg-mode                    \ BG mode 3 (One 240x160 16-bit direct bitmap)
+  0 bg-mode                    \ BG mode 3 (One 240x160 16-bit direct bitmap)
   dispcnt-force-blank or       \ Force blank for now
-  2 th-bg? or                  \ BG0 on; others off
+  0 th-bg? or                  \ BG0 on; others off
   io-dispcnt h!
 
   0 io-dispstat h!
 
   \ BG0CNT - not needed in bitmap modes.
-  \ 0 bgcnt-priority             \ Top priority
-  \ vram bgcnt-tile-base or      \ Tile data at the top of VRAM.
-  \ vram+16k bgcnt-tilemap or    \ Tilemap after them
-  \ bgcnt-size-text-256x256 or   \ Basic size
-  \ 0 th-bgcnt h!
+  0 bgcnt-priority             \ Top priority
+  vram bgcnt-tile-base or      \ Tile data at the top of VRAM.
+  vram+16k bgcnt-tilemap or    \ Tilemap after them
+  bgcnt-size-text-256x256 or   \ Basic size
+  0 th-bgcnt h!
 ;

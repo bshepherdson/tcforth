@@ -208,7 +208,8 @@ TVARIABLE var_handler   \ Interrupt handler
 
 \ FIXME: Missing HANDLER - that should be just a tliteral I think?
 
-:I UP  ( -- up ) {{ tos }} push,   up tos mov, ;I
+:I UP@  ( -- up )     {{ tos }} push,   up tos    mov, ;I
+:I UP!  ( new-up -- ) tos up mov,       {{ tos }} pop, ;I
 
 ?stack-clear
 
@@ -267,8 +268,7 @@ TVARIABLE var_handler   \ Interrupt handler
 
 :I I ( -- index    R: index -- index )
   {{ tos }}  push,
-  rsp [] tos ldr,  \ FIXME: This is getting assembled as $7035 == strb r6, [r6, #0]
-\ XXX: START HERE: Check how this is getting assembled now; I think I fixed this.
+  rsp [] tos ldr,
 ;I
 
 \ 7035

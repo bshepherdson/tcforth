@@ -17,6 +17,4 @@ S" Tests complete" STRING "complete"
   test-suite-basics
   test-suite-comparisons
   test-suite-arithmetic
-  test-suite-rest
-
-  cr "complete" type cr ;
+  test-suite-rest ;

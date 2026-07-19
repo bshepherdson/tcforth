@@ -23,7 +23,7 @@ vram+16k CONSTANT tile-map
 : tiles ( u-tiles -- u-bytes ) 5 lshift ;
 
 \ Addressing 4bpp BG tile data
-: th-tile ( i -- addr ) tiles vram + ;
+: th-tile ( i -- addr ) tiles tile-data + ;
 
 : filled-row ( cix -- u-row )
   0   8 0 DO 4 lshift   over or LOOP nip ;

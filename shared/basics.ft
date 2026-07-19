@@ -37,7 +37,7 @@ target :F ALLOT ( n -- ) dp +! ;
   host acts: tdata-allot ;
 
 target :F HERE dp @ ;
-  host acts: data-space @ ;
+  host acts: compiled-data-space @ ;
 
 \ Does nothing! It's useful as an xt in various places.
 target : NOOP ( -- ) ;

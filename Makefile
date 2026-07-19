@@ -229,6 +229,14 @@ forth-tester.gba: host/*.ft host/**/*.ft arm/*.ft arm/**/*.ft gba/*.ft gba/**/*.
 test-gba-core: forth-tester.gba FORCE
 	$(GBA_EMU) $(GBA_EMU_FLAGS) $<
 
+flappy.gba: host/*.ft host/**/*.ft arm/*.ft arm/**/*.ft gba/*.ft gba/game/flappy/*.ft shared/*.ft
+	$(FORTH) gba/preamble.ft gba/system.ft gba/game/flappy/core.ft \
+		-e 'host :noname S" $@" ; IS tcforth-output' \
+		gba/finalize.ft -e 'bye'
+
+run-flappy: flappy.gba FORCE
+	$(GBA_EMU) $(GBA_EMU_FLAGS) $<
+
 # Commodore 64 ===============================================================
 forth-c64.prg: host/*.ft 6502/*.ft shared/*.ft
 	$(FORTH) 6502/preamble.ft -e "' spaces::single IS default-spaces!" \

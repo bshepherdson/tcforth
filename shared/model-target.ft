@@ -36,7 +36,7 @@ host alignment 1 >   has-dictionary? and [IF]
       [ host alignment 1- tliteral target ] invert and ;
     host acts:   taligned ;
   target : ALIGN     here aligned dp ! ;
-    host acts:   data-space @   taligned   data-space ! ;
+    host acts:   compiled-data-space @   taligned   compiled-data-space ! ;
 host [ELSE]
   target : ALIGNED ;
     host acts: ;

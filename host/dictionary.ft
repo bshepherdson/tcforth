@@ -136,11 +136,18 @@ f_hidden 1-             CONSTANT mask_len
 : t>body ( txt -- body )      t>pfa tpfa@ ;
 
 \ Called by TCREATE. For separate spaces this compiles a pointer to data
-\ space. Does nothing if the spaces are combined.
-: ,pfa ( -- ) data-indirect? IF data-space @ tcode, THEN ;
+\ space. Does nothing if the spaces are combined. If the compiled data space
+\ *is* code space, this advances the PFA by a tcell first.
+: ,pfa ( -- ) data-indirect? IF
+  compiled-data-space @
+  compiled-data-space code-space = IF 1 tcells + THEN
+  tcode, THEN ;
 
 data-indirect? [IF]
-  : t,pfa ( -- ) data-space @ tcode, ;
+  : t,pfa ( -- )
+    compiled-data-space @
+    compiled-data-space code-space = IF 1 tcells + THEN
+    tcode, ;
 [ELSE]
   : t,pfa ( -- ) ;
 [THEN]

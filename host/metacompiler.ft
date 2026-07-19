@@ -191,7 +191,7 @@ host definitions
 \ these (1) are generally mutable and (2) nearly always follow a CREATE.
 
 (T') ,     'mirror !   act <,>
-(T') c,    'mirror !   act <C,>
+(T') c,    'mirror !   act <c,>
 
 (T') cells 'mirror !   act tcells
 (T') chars 'mirror !   act tchars

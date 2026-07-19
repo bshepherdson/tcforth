@@ -67,13 +67,13 @@ end-structure
 DEFER compiled-data-space
 
 \ Sends , and c, compiled data to code-space, because it is read-only.
-: r/o-data ( -- ) ['] code-space IS compiled-data-space ;
+: rodata ( -- ) ['] code-space IS compiled-data-space ;
 
 \ Sends , and c, compiled data to data-space, because it is initialized but
 \ mutable.
-: r/w-data ( -- ) ['] data-space IS compiled-data-space ;
+: rwdata ( -- ) ['] data-space IS compiled-data-space ;
 
-r/w-data
+rwdata
 
 \ Configuring spaces =========================================================
 \ These steps are necessary for each space.
@@ -296,6 +296,8 @@ DEFER <tc!*> ( tchar c-addr -- )
 : TVARIABLE ( "name" --    X: -- t-addr )
   data-space @   1 tcells tdata-allot   CONSTANT ;
 
+: <,>  ( x -- ) compiled-data-space <t,>  ;
+: <c,> ( b -- ) compiled-data-space <tc,> ;
 
 \ File output ================================================================
 : extend-file ( offset file -- )
@@ -376,27 +378,3 @@ VARIABLE min-space
   \ And close the file.
   dup flush-file ABORT" Failed to flush"
       close-file ABORT" Failed to close" ;
-
-\ Targeting commas ===========================================================
-\ Some targets have ROMs for code and read-only data, and uninitialized RAM;
-\ some targets can load right into RAM.
-\ When it matters which of those spaces a , or c, is going, call these.
-\ For more advanced applications, (eg. GBA with its separate fast and slow RAM)
-\ you can adjust these DEFERed words directly from custom words.
-
-\ NOTE: CREATEd words always have parameter fields in data space!
-\ Conversely, HERE is always a pointer into code space.
-\ rwdata and rodata only change where , and c, send their value.
-
-DEFER <,>
-DEFER <C,>
-
-\ For compiling mutable data into a CREATEd word's parameter field:
-\ rwdata   CREATE foo   1 , 2 , 3 ,
-: rwdata ( -- ) ['] tdata, IS <,>   ['] tdata-c, IS <C,> ;
-
-\ For compiling read-only data into code space, eg. a character map:
-\ rodata   here   1 , 2 , 3 ,   CONSTANT foo
-: rodata ( -- ) ['] tcode, IS <,>   ['] tcode-c, IS <C,> ;
-
-rwdata \ Set the default.

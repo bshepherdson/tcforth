@@ -7,7 +7,7 @@ target definitions
 
 target :F begin-structure ( "name" -- struct-sys 0 )
     CREATE here 0   0 , DOES> @ ;
-  host acts: CREATE data-space @   0   0 tdata, DOES> tdata@ ;
+  host acts: CREATE compiled-data-space @   0   0 tdata, DOES> tdata@ ;
 
 target :F end-structure   ( struct-sys +n -- ) swap ! ;
   host acts: swap tdata! ;

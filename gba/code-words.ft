@@ -187,14 +187,36 @@ code MOVE16 ( src dst u-units -- )
   0 # tos add2, \ Set the Z flag for the branch below.
   fwd b,        \ Jump ahead to the loop tail.
 
-  label MOVE<-loop
+  label MOVE16<-loop
     r1 [] r2 ldrh,
     r0 [] r2 strh,
     2 # r1   add2,
     2 # r0   add2,
     1 # tos  sub2,   \ Sets Z if we just reached 0.
     resolve          \ The upper jump lands here.
-    MOVE<-loop bne,  \ Loop back up unless we reached 0.
+    MOVE16<-loop bne,  \ Loop back up unless we reached 0.
+
+  \ Copy complete
+  {{ tos }} pop,
+end-code-lr
+
+
+tcode-align
+\ Note that the length is in *units*, not *bytes*!
+code MOVE32 ( src dst u-units -- )
+  {{ r0 r1 }} pop,      \ src -> r1, dst -> r0
+
+  0 # tos add2, \ Set the Z flag for the branch below.
+  fwd b,        \ Jump ahead to the loop tail.
+
+  label MOVE32<-loop
+    r1 [] r2 ldr,
+    r0 [] r2 str,
+    4 # r1   add2,
+    4 # r0   add2,
+    1 # tos  sub2,   \ Sets Z if we just reached 0.
+    resolve          \ The upper jump lands here.
+    MOVE32<-loop bne,  \ Loop back up unless we reached 0.
 
   \ Copy complete
   {{ tos }} pop,

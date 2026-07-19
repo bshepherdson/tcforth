@@ -1,0 +1,268 @@
+\ Entry point for Flappy Bird.
+\ No COLD on a non-interactive system, we need to set up the entry point.
+host REQUIRE ../display.ft
+target definitions
+
+\ Game setup:
+\ - The pipes are one background, since they slide together.
+\ - The background art is another, static for now, later a parallax scroll.
+\ - A single sprite for the player bird. Static for now, later animated.
+
+\ The pipes come in six slices, like this:
+\   |  |     Left side, middle tube, right side
+\  [____]    Left opening, middle opening, right opening
+
+\ Of course the left/right can be accomplished by flipping them, and the
+\ top/bottom pairs in the same way.
+
+
+
+\ On drawing tiles:
+\ - They're always 8x8p
+\ - They come in 4bpp and 8bpp varieties.
+\ - The 4bpp ones are easy to write in ASCII art using arbitrary symbols.
+\ - They also fit into a cell, making them easy to pass around.
+
+\ Let me try drawing the pipe now using those symbols:
+\ Top-left corner of a pipe
+
+host definitions
+VARIABLE <tile-ptr>
+
+\ Host: Turn a character into a 4bpp colour index.
+: char>4bpp-colour ( ch -- cix )
+  dup bl = IF drop 0 EXIT THEN          \ Space: transparent, zero
+  dup '0' -   10 < IF '0' - EXIT THEN \ Plain digits
+  dup 'A' -   6  < IF 'A' - 10 + EXIT THEN
+  dup 'a' -   6  < IF 'a' - 10 + EXIT THEN
+  drop 1 ABORT" Could not grok tile digit" ;
+
+\ Host: Turn a string into a tile-row word.
+: str>4bpp-tile ( c-addr u -- row )
+  8 <> ABORT" 4bpp tile string must be 8 chars long" ( c-addr )
+  0   8 0 DO
+    over i + c@ char>4bpp-colour ( c-addr row cix )
+    i 4 * lshift   or ( c-addr row )
+  LOOP nip ;
+
+
+target definitions
+target :F MKTILE ( "name" --    X: -- 'tile-data ) DOES> ;
+  host acts:
+    rodata CREATE code-space @ <tile-ptr> !
+    8 tcells tcode-allot
+    rwdata
+  DOES> ;
+
+target :F TILE-ROW ( c-addr u -- ) ;
+  host acts: ( c-addr u -- )
+    str>4bpp-tile <tile-ptr> @ tcode!
+    1 tcells <tile-ptr> +! ;
+target
+
+
+MKTILE pipe-end-left
+S" 21111111" tile-row
+S" 23333333" tile-row
+S" 23333333" tile-row
+S" 23333333" tile-row
+S" 23333333" tile-row
+S" 23333333" tile-row
+S" 23333333" tile-row
+S" 23333333" tile-row
+
+MKTILE pipe-open-left
+S" 23333333" tile-row
+S" 23333333" tile-row
+S" 23333333" tile-row
+S" 23333333" tile-row
+S" 22222222" tile-row
+S"    23333" tile-row
+S"    23333" tile-row
+S"    23333" tile-row
+
+MKTILE pipe-end-middle
+S" 11111111" tile-row
+S" 33333333" tile-row
+S" 33333333" tile-row
+S" 33333333" tile-row
+S" 33333333" tile-row
+S" 33333333" tile-row
+S" 33333333" tile-row
+S" 33333333" tile-row
+
+MKTILE pipe-open-middle
+S" 33333333" tile-row
+S" 33333333" tile-row
+S" 33333333" tile-row
+S" 33333333" tile-row
+S" 22222222" tile-row
+S" 33333333" tile-row
+S" 33333333" tile-row
+S" 33333333" tile-row
+
+MKTILE pipe-neck-left
+S"    23333" tile-row
+S"    23333" tile-row
+S"    23333" tile-row
+S"    23333" tile-row
+S"    23333" tile-row
+S"    23333" tile-row
+S"    23333" tile-row
+S"    23333" tile-row
+
+MKTILE pipe-neck-middle
+S" 33333333" tile-row
+S" 33333333" tile-row
+S" 33333333" tile-row
+S" 33333333" tile-row
+S" 33333333" tile-row
+S" 33333333" tile-row
+S" 33333333" tile-row
+S" 33333333" tile-row
+
+
+vram     CONSTANT tile-data
+vram+16k CONSTANT tile-map
+
+: tiles ( u-tiles -- u-bytes ) 5 lshift ;
+
+\ Addressing 4bpp BG tile data
+: th-tile ( i -- addr ) tiles tile-data + ;
+
+: filled-row ( cix -- u-row )
+  0   8 0 DO 4 lshift   over or LOOP nip ;
+
+\ Writes the tile data for a solid single-colour tile.
+: filled-tile ( cix tile# -- )
+  >R filled-row R> th-tile ( u-row tile# )
+  8 0 DO 2dup !   cell+ LOOP 2drop ;
+
+: move-tile ( 'tile tile# )
+  th-tile 8 move32 ;
+
+
+\ BG tiles
+0 CONSTANT BGTILE_TRANSPARENT
+1 CONSTANT BGTILE_PIPE_END_LEFT
+2 CONSTANT BGTILE_PIPE_END_MIDDLE
+3 CONSTANT BGTILE_PIPE_NECK_LEFT
+4 CONSTANT BGTILE_PIPE_NECK_MIDDLE
+5 CONSTANT BGTILE_PIPE_OPEN_LEFT
+6 CONSTANT BGTILE_PIPE_OPEN_MIDDLE
+
+0 CONSTANT CIX_TRANSPARENT
+1 CONSTANT CIX_LIGHT_GREEN
+2 CONSTANT CIX_GREEN
+3 CONSTANT CIX_DARK_GREEN
+
+: init-tile-data ( -- )
+  pipe-end-left    BGTILE_PIPE_END_LEFT    move-tile
+  pipe-end-middle  BGTILE_PIPE_END_MIDDLE  move-tile
+  pipe-neck-left   BGTILE_PIPE_NECK_LEFT   move-tile
+  pipe-neck-middle BGTILE_PIPE_NECK_MIDDLE move-tile
+  pipe-open-left   BGTILE_PIPE_OPEN_LEFT   move-tile
+  pipe-open-middle BGTILE_PIPE_OPEN_MIDDLE move-tile
+  CIX_TRANSPARENT BGTILE_TRANSPARENT filled-tile ;
+
+
+: init-palettes ( -- )
+  \ Background/transparent is medium grey.
+  %010000100001000   CIX_TRANSPARENT th-bgcol1 h!
+  %000000101100000   CIX_DARK_GREEN  th-bgcol1 h!
+  %000001111100000   CIX_GREEN       th-bgcol1 h!
+  %001101111100110   CIX_LIGHT_GREEN th-bgcol1 h! ;
+
+32 32 * CONSTANT units/tile-map
+
+: xy>offset ( tiles-x tiles-y -- offset ) 5 lshift   +   2* ;
+: at-xy     ( tiles-x tiles-y -- 'map   ) xy>offset tile-map + ;
+
+$0400 CONSTANT BGMAP_HFLIP
+$0800 CONSTANT BGMAP_VFLIP
+
+: hflipped ( map -- map' ) BGMAP_HFLIP or ;
+: vflipped ( map -- map' ) BGMAP_VFLIP or ;
+
+: init-tile-map ( -- )
+  tile-map units/tile-map BGTILE_TRANSPARENT fill16
+
+  \ Upper neck in rows 0 through 3.
+  4 0 DO
+    BGTILE_PIPE_NECK_LEFT   vflipped            12  i at-xy h!
+    BGTILE_PIPE_NECK_MIDDLE vflipped            13  i at-xy h!
+    BGTILE_PIPE_NECK_MIDDLE vflipped            14  i at-xy h!
+    BGTILE_PIPE_NECK_LEFT   vflipped hflipped   15  i at-xy h!
+  LOOP
+
+  \ Upper end on row 4.
+  BGTILE_PIPE_OPEN_LEFT     vflipped            12  4 at-xy h!
+  BGTILE_PIPE_OPEN_MIDDLE   vflipped            13  4 at-xy h!
+  BGTILE_PIPE_OPEN_MIDDLE   vflipped            14  4 at-xy h!
+  BGTILE_PIPE_OPEN_LEFT     vflipped hflipped   15  4 at-xy h!
+
+  BGTILE_PIPE_END_LEFT      vflipped            12  5 at-xy h!
+  BGTILE_PIPE_END_MIDDLE    vflipped            13  5 at-xy h!
+  BGTILE_PIPE_END_MIDDLE    vflipped            14  5 at-xy h!
+  BGTILE_PIPE_END_LEFT      vflipped hflipped   15  5 at-xy h!
+
+  \ Lower end on row 11
+  BGTILE_PIPE_END_LEFT                          12 11 at-xy h!
+  BGTILE_PIPE_END_MIDDLE                        13 11 at-xy h!
+  BGTILE_PIPE_END_MIDDLE                        14 11 at-xy h!
+  BGTILE_PIPE_END_LEFT               hflipped   15 11 at-xy h!
+
+  BGTILE_PIPE_OPEN_LEFT                         12 12 at-xy h!
+  BGTILE_PIPE_OPEN_MIDDLE                       13 12 at-xy h!
+  BGTILE_PIPE_OPEN_MIDDLE                       14 12 at-xy h!
+  BGTILE_PIPE_OPEN_LEFT              hflipped   15 12 at-xy h!
+
+  20 13 DO
+    BGTILE_PIPE_NECK_LEFT                       12  i at-xy h!
+    BGTILE_PIPE_NECK_MIDDLE                     13  i at-xy h!
+    BGTILE_PIPE_NECK_MIDDLE                     14  i at-xy h!
+    BGTILE_PIPE_NECK_LEFT            hflipped   15  i at-xy h!
+  LOOP ;
+
+
+
+\    0123456789012345678901234567890
+\  0             |xx|
+\  1             |xx|
+\  2             |xx|
+\  3             |xx|
+\  4             [--]
+\  5             [__]
+\ ...
+\ 12             [--]
+\ 13             [__]
+\ 14             |xx|
+\ 15             |xx|
+\ 16             |xx|
+\ 17             |xx|
+\ 18             |xx|
+\ 19             |xx|
+
+\ 32x32 tiles, 4bpp tiles, always using palette 0.
+: init-screen ( -- )
+  \ Setting up BG0: mode 0 (tiled, 32x32t)
+  0 bg-mode                    \ BG mode 0
+  dispcnt-force-blank or       \ Force blank for now
+  0 th-bg? or                  \ BG0 on; others off
+  io-dispcnt h!
+
+  0 io-dispstat h!
+
+  \ BG0CNT
+  0 bgcnt-priority             \ Top priority
+  vram bgcnt-tile-base or      \ Tile data at the top of VRAM.
+  vram+16k bgcnt-tilemap or    \ Tilemap after them
+  bgcnt-size-text-256x256 or   \ Basic size
+  0 th-bgcnt h! ;
+
+: game-start ( -- )
+  boot
+  init-screen init-palettes init-tile-data init-tile-map
+  expose BEGIN AGAIN ;
+
+host T' game-start entry-point tcode!

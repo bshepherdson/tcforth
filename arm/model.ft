@@ -130,7 +130,7 @@ label DOSTRING
 
 \ TODO: I think this is in shared code dictionary now? It probably should be.
 data-indirect? [IF]
-  : t,pfa ( -- ) data-space @ tcode, ;
+  : t,pfa ( -- ) compiled-data-space @ tcode, ;
 [ELSE]
   : t,pfa ( -- ) ;
 [THEN]

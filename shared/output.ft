@@ -72,6 +72,8 @@ VARIABLE (.)
 
 : ? ( a-addr -- ) @ . ;
 
+host [THEN]
+
 \ Compiles an interpretation-time string as r/o-data into the target.
 \ Defines a new word that works like a 2CONSTANT, ( -- c-addr u ).
 target :F STRING ( c-addr u "name" --    X: -- c-addr u )
@@ -86,11 +88,3 @@ target :F STRING ( c-addr u "name" --    X: -- c-addr u )
     drop R> R> ( 'contents u )
     tcode-align
     (TCREATE) ,docol swap tliteral tliteral exit, ;
-
-host [ELSE]
-
-\ Dummy "STRING" that just pushes two 0s.
-target :F STRING ( c-addr u "name" --    X: -- 0 0 ) ;
-  host acts: 2drop (TCREATE) ,docol 0 tliteral 0 tliteral exit, ;
-
-host [THEN]

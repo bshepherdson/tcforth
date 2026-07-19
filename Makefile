@@ -213,7 +213,7 @@ run-armos: forth-armos.bin FORCE
 	$(ARM_QEMU) $(ARM_QEMU_FLAGS) -kernel $<
 
 # Gameboy Advance ============================================================
-forth-gba.bin: host/*.ft host/**/*.ft arm/*.ft arm/**/*.ft gba/*.ft gba/**/*.ft shared/*.ft
+forth-gba.bin: host/*.ft host/**/*.ft arm/*.ft arm/**/*.ft gba/*.ft gba/**/*.ft shared/*.ft test_cmp/*.ft
 	$(FORTH) gba/preamble.ft gba/system.ft gba/game/core.ft \
 		-e 'host :noname S" $@" ; IS tcforth-output' \
 		gba/finalize.ft -e 'bye'

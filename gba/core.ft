@@ -154,6 +154,8 @@ REQUIRE ../host/compiler/inlining.ft
 thumb
 label EXECUTE-launchpad   \ We BL to here so the true return address is in LR.
   tos r0    mov,
+  1 # r1    mov,
+  r1  r0    orr,     \ Ensure the low bit is set so we stay in Thumb mode.
   {{ tos }} pop,     \ Reload TOS; xt -> r0
   r0        bx,      \ Branch directly to xt!
   \ Deliberately no return from here.

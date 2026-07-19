@@ -36,10 +36,10 @@ end-code-lr
 \ in ABORT. So DEPTH actually pushes TOS early to move SP one notch "too far",
 \ then measures the depth from sp0, rather than the real empty SP.
 code DEPTH ( -- u )
-  {{ tos }}        push,
-  tsp0 # up [+] r0 ldr,
+  tsp0 2 rshift # up [+] r0 ldr,
   sp            r1 mov,
   r1     r0     r0 sub3,
+  {{ tos }}        push,
   2 #    r0    tos lsr3, \ Converting bytes to cells.
 end-code-lr
 

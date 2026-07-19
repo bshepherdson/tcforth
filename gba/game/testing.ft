@@ -3,7 +3,10 @@
 \ Setting up three background tiles: solid blocks that are transparent, red
 \ and green.
 
-REQUIRE ../../test_cmp/suite.ft
+host REQUIRE display.ft
+target REQUIRE ../../test_cmp/suite.ft
+
+target definitions
 
 0 CONSTANT CIX_TRANSPARENT
 1 CONSTANT CIX_RED
@@ -107,9 +110,13 @@ VARIABLE res-y
 ' result-cr        IS suite-done
 
 : run-gba-tests ( -- )
+  boot
   init-tiles
   init-palettes
   init-test-screen    \ Force blank is set
   init-test-results
   run-test-suite
-  flip-test-results ;
+  flip-test-results expose
+  BEGIN AGAIN ;
+
+host T' run-gba-tests entry-point tcode!

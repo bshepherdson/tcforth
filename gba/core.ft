@@ -298,28 +298,32 @@ REQUIRE code-words.ft ?stack-clear
 $00c0 CONSTANT cpsr-int-mask
 
 ?stack-clear
-\ Non-inlined calls that can BX to ARM state and back again.
-thumb
-code IRQ+ ( -- ) fwd b, end-code-bare
-code IRQ- ( -- ) fwd b, end-code-bare
-
-( loc-irq+ loc-irq- )
-
+\ Non-inlined calls that switch to ARM state and back again.
+\ A Thumb B can't change state, so each word starts with the Thumb `BX pc; NOP`
+\ trick: BX pc (word-aligned) lands in ARM state 4 bytes later. The final
+\ BX lr returns to Thumb, since the caller's BL set lr's low bit.
 REQUIRE ../host/debugging.ft
 
-thumb resolve    ( loc-irq+ )
-arm label IRQ-_arm ( -- )   \ Disable interrupts
+thumb tcode-align
+code IRQ- ( -- )   \ Disable interrupts
+  pc bx,   nop,
+arm
   cpsr               r0 mrs,
   cpsr-int-mask # r0 r0 orr,
   r0               cpsr msr,
   lr                    bx,
+end-code-bare
 
-thumb resolve      ( )
-arm label IRQ+_arm ( -- )   \ Enable interrupts
+thumb tcode-align
+code IRQ+ ( -- )   \ Enable interrupts
+  pc bx,   nop,
+arm
   cpsr               r0 mrs,
   cpsr-int-mask # r0 r0 bic,
   r0               cpsr msr,
   lr                    bx,
+end-code-bare
+thumb
 
 ?stack-clear
 

@@ -1,6 +1,7 @@
 \ Entry point for Flappy Bird.
 \ No COLD on a non-interactive system, we need to set up the entry point.
 host REQUIRE ../display.ft
+host REQUIRE ../lib/vblank.ft
 target definitions
 
 \ Game setup:
@@ -260,9 +261,25 @@ $0800 CONSTANT BGMAP_VFLIP
   bgcnt-size-text-256x256 or   \ Basic size
   0 th-bgcnt h! ;
 
+VARIABLE scroll0x
+
+$04000010 CONSTANT REGH_W_BG0_HOFS
+
+: scroll++ ( -- )
+  scroll0x @
+  1+ 255 and
+  dup scroll0x !
+  REGH_W_BG0_HOFS h! ;
+
+
 : game-start ( -- )
   boot
   init-screen init-palettes init-tile-data init-tile-map
-  expose BEGIN AGAIN ;
+  expose   0 scroll0x !
+  init-vblanks
+  BEGIN
+    await-vblank
+    scroll++
+  AGAIN ;
 
 host T' game-start entry-point tcode!

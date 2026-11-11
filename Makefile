@@ -19,6 +19,8 @@ ARM_PREFIX ?= arm-none-eabi-
 
 GBA_EMU ?= mGBA
 GBA_EMU_FLAGS ?=
+# Make globs aren't recursive (** acts like *), so use find for nested sources.
+GBA_SRCS := $(shell find host arm gba shared -name '*.ft')
 
 VICE_C64 ?= x64sc
 VICE_C64_FLAGS ?= -nativemonitor \
@@ -213,7 +215,7 @@ run-armos: forth-armos.bin FORCE
 	$(ARM_QEMU) $(ARM_QEMU_FLAGS) -kernel $<
 
 # Gameboy Advance ============================================================
-forth-gba.bin: host/*.ft host/**/*.ft arm/*.ft arm/**/*.ft gba/*.ft gba/**/*.ft shared/*.ft
+forth-gba.bin: $(GBA_SRCS)
 	$(FORTH) gba/preamble.ft gba/system.ft gba/game/core.ft \
 		-e 'host :noname S" $@" ; IS tcforth-output' \
 		gba/finalize.ft -e 'bye'
@@ -221,7 +223,7 @@ forth-gba.bin: host/*.ft host/**/*.ft arm/*.ft arm/**/*.ft gba/*.ft gba/**/*.ft 
 run-gba: forth-gba.bin FORCE
 	$(GBA_EMU) $(GBA_EMU_FLAGS) $<
 
-forth-tester.gba: host/*.ft host/**/*.ft arm/*.ft arm/**/*.ft gba/*.ft gba/**/*.ft shared/*.ft test_cmp/*.ft
+forth-tester.gba: $(GBA_SRCS) test_cmp/*.ft
 	$(FORTH) gba/preamble.ft gba/system.ft gba/game/testing.ft \
 		-e 'host :noname S" $@" ; IS tcforth-output' \
 		gba/finalize.ft -e 'bye'
@@ -229,7 +231,7 @@ forth-tester.gba: host/*.ft host/**/*.ft arm/*.ft arm/**/*.ft gba/*.ft gba/**/*.
 test-gba-core: forth-tester.gba FORCE
 	$(GBA_EMU) $(GBA_EMU_FLAGS) $<
 
-flappy.gba: host/*.ft host/**/*.ft arm/*.ft arm/**/*.ft gba/*.ft gba/game/flappy/*.ft shared/*.ft
+flappy.gba: $(GBA_SRCS)
 	$(FORTH) gba/preamble.ft gba/system.ft gba/game/flappy/core.ft \
 		-e 'host :noname S" $@" ; IS tcforth-output' \
 		gba/finalize.ft -e 'bye'

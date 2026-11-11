@@ -1,0 +1,80 @@
+\ Helpers for awaiting a VBlank interrupt.
+
+\ FIXME: This currently assumes it is the *only* interrupt handler and can
+\ totally take over the interrupt processing.
+
+target definitions
+$03007ffc CONSTANT IRQ_VECTOR
+
+$03007ff8 CONSTANT REGH_INT_WAIT \ SWI 4 IntrWait and 5 VBlankIntrWait use this
+$04000208 CONSTANT REGW_IME      \
+$04000200 CONSTANT REGH_IE       \ Enabled flags
+$04000202 CONSTANT REGH_IF       \ R: IRQ flags; Write 1s to ACK
+
+0 CONSTANT IME_DISABLED
+1 CONSTANT IME_ENABLED
+
+$0001 CONSTANT IRQ_VBLANK
+$0002 CONSTANT IRQ_HBLANK
+$0004 CONSTANT IRQ_VCOUNT
+$0008 CONSTANT IRQ_TIMER0
+$0010 CONSTANT IRQ_TIMER1
+$0020 CONSTANT IRQ_TIMER2
+$0040 CONSTANT IRQ_TIMER3
+$0080 CONSTANT IRQ_SERIAL
+$0100 CONSTANT IRQ_DMA0
+$0200 CONSTANT IRQ_DMA1
+$0400 CONSTANT IRQ_DMA2
+$0800 CONSTANT IRQ_DMA3
+$1000 CONSTANT IRQ_KEYPAD
+$2000 CONSTANT IRQ_GAME_PAK
+
+
+host definitions
+
+thumb code AWAIT-VBLANK ( -- )
+  5 swi,   \ VBlankIntrWait. NB: no `#`, Thumb swi, takes a bare number.
+end-code-lr
+
+
+arm
+tcode-align
+
+label 'reg-if       target REGH_IF       host asm-word,
+label 'reg-ie       target REGH_IE       host asm-word,
+label 'reg-int-wait target REGH_INT_WAIT host asm-word,
+
+\ The BIOS handler saves r0-r3 to the interrupt stack.
+label vblank-handler
+  'reg-if                  r0 ldr-pc,
+  target IRQ_VBLANK host # r1 mov,
+  r0 []                    r1 strh,
+  'reg-int-wait            r0 ldr-pc,
+  r0 []                    r2 ldrh,
+  r1 r2                    r2 orr,
+  r0 []                    r2 strh,
+  lr                          bx,
+label vblank-handler-tail
+
+thumb \ Back to Thumb now or the code below will be busted.
+
+target definitions
+
+\ Note all the moving parts that need to be enabled for VBlanks to fire:
+\ - CPSR interrupts bit needs to be enabled. (IRQ+)
+\ - GBA master interrupt bit must be enabled (IME+)
+\ - GBA IE ("interrupt enable") register must have the VBlank bit set, via
+\   IRQ_VBLANK IE+
+\ - GBA DISPSTAT register must enable VBlanks as well
+
+: IME+ ( -- ) IME_ENABLED  REGW_IME ! ;
+: IME- ( -- ) IME_DISABLED REGW_IME ! ;
+
+: IE+ ( ie-bits -- ) REGH_IE h+ ;
+: IE- ( ie-bits -- ) REGH_IE h- ;
+
+: init-vblanks ( -- )
+  [ host vblank-handler tliteral target ] IRQ_VECTOR !
+  IRQ_VBLANK IE+
+  dispstat-vblank-irq? io-dispstat h+
+  irq+ ime+ ;

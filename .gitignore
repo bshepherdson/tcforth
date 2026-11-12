@@ -1,6 +1,10 @@
+*.asm
 *.bin
 *.crt
-*.prg
-*.hex
+*.disk
 *.gba
-test.disk
+*.hex
+*.img
+*.log
+*.prg
+*.sav

@@ -1,0 +1,31 @@
+\ Input handling for the GBA
+\ ==========================
+\ Reading this register is recommended only once per frame, and then to read
+\ from a value in memory.
+\ Call READ-KEYPAD once per frame, and then use `BTN:A PRESSED?` to check them.
+\ NOTE: The raw REGH_KEYINPUT is 0=Pressed, 1=Released, but PRESSED? returns a
+\ Forth flag.
+
+target definitions
+
+\ NOTE: These bits are reversed: 0=Pressed, 1=Released!
+$04000130 CONSTANT REGH_KEYINPUT
+
+$0001 CONSTANT BTN:A
+$0002 CONSTANT BTN:B
+$0004 CONSTANT BTN:SELECT
+$0008 CONSTANT BTN:START
+$0010 CONSTANT BTN:RIGHT
+$0020 CONSTANT BTN:LEFT
+$0040 CONSTANT BTN:UP
+$0080 CONSTANT BTN:DOWN
+$0100 CONSTANT BTN:R
+$0200 CONSTANT BTN:L
+
+VARIABLE <keyinput>
+
+\ Reads the keys.
+\ NOTE: Call exactly once per frame, before calling PRESSED?
+: READ-KEYPAD ( -- ) REGH_KEYINPUT h@   <keyinput> ! ;
+
+: PRESSED? ( btn-mask -- ) <keyinput> @ and 0= ;

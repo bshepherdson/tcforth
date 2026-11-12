@@ -42,6 +42,14 @@ REQUIRE ../host/compiler/inlining.ft
 :I INVERT   tos tos mvn, ;I
 :I NEGATE   tos tos neg, ;I
 
+
+:I BIC ( x mask -- x&!mask )
+  {{ r0 }} pop,
+  tos r0   bic,
+  r0 tos   mov,
+;I
+
+
 ?stack-clear
 
 \ Comparisons ================================================================
@@ -145,6 +153,35 @@ REQUIRE ../host/compiler/inlining.ft
   r1 r2 r2 add3,     \ value+delta -> r2
   r0 [] r2 str,      \ value' -> r0[0]    Next TOS is already loaded.
 ;I
+
+\ GBA does a lot of bit twiddling of registers.
+\ Toggles a bit mask in a halfword register.
+:I H^ ( mask addr -- )
+  tos r0 mov,        \ addr -> r0
+  {{ r1 tos }} pop,  \ mask -> r1; next-TOS -> tos
+  r0 [] r2     ldrh, \ value -> r2
+  r1    r2     eor,  \ toggle the mask bits in r2
+  r0 [] r2     strh, \ value -> r0[0]    Next TOS is already loaded.
+;I
+
+\ Sets a bit mask in a halfword register.
+:I H+ ( mask addr -- )
+  tos r0 mov,        \ addr -> r0
+  {{ r1 tos }} pop,  \ mask -> r1; next-TOS -> tos
+  r0 [] r2     ldrh, \ value -> r2
+  r1    r2     orr,  \ set the mask bits in r2
+  r0 [] r2     strh, \ value -> r0[0]    Next TOS is already loaded.
+;I
+
+\ Clears a bit mask in a halfword register.
+:I H- ( mask addr -- )
+  tos r0 mov,        \ addr -> r0
+  {{ r1 tos }} pop,  \ mask -> r1; next-TOS -> tos
+  r0 [] r2     ldrh, \ value -> r2
+  r1    r2     bic,  \ clear the mask bits in r2
+  r0 [] r2     strh, \ value -> r0[0]    Next TOS is already loaded.
+;I
+
 
 \ Miscellany =================================================================
 

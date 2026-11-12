@@ -1,0 +1,83 @@
+host REQUIRE ../lib/tiles.ft
+target definitions
+
+\ The pipes come in six slices, like this:
+\   |  |     Left side, middle tube, right side
+\  [____]    Left opening, middle opening, right opening
+
+\ Of course the left/right can be accomplished by flipping them, and the
+\ top/bottom pairs in the same way.
+
+S"  -+." ascii-palette
+
+MKTILE pipe-end-left
+S" +-------" tile-row
+S" +......." tile-row
+S" +......." tile-row
+S" +......." tile-row
+S" +......." tile-row
+S" +......." tile-row
+S" +......." tile-row
+S" +......." tile-row
+
+MKTILE pipe-open-left
+S" +......." tile-row
+S" +......." tile-row
+S" +......." tile-row
+S" +......." tile-row
+S" ++++++++" tile-row
+S"    +...." tile-row
+S"    +...." tile-row
+S"    +...." tile-row
+
+MKTILE pipe-end-middle
+S" --------" tile-row
+S" ........" tile-row
+S" ........" tile-row
+S" ........" tile-row
+S" ........" tile-row
+S" ........" tile-row
+S" ........" tile-row
+S" ........" tile-row
+
+MKTILE pipe-open-middle
+S" ........" tile-row
+S" ........" tile-row
+S" ........" tile-row
+S" ........" tile-row
+S" ++++++++" tile-row
+S" ........" tile-row
+S" ........" tile-row
+S" ........" tile-row
+
+MKTILE pipe-neck-left
+S"    +...." tile-row
+S"    +...." tile-row
+S"    +...." tile-row
+S"    +...." tile-row
+S"    +...." tile-row
+S"    +...." tile-row
+S"    +...." tile-row
+S"    +...." tile-row
+
+MKTILE pipe-neck-middle
+S" ........" tile-row
+S" ........" tile-row
+S" ........" tile-row
+S" ........" tile-row
+S" ........" tile-row
+S" ........" tile-row
+S" ........" tile-row
+S" ........" tile-row
+
+
+S"  *" ascii-palette
+MKTILE circle-wedge
+S"         " tile-row
+S"      ***" tile-row
+S"    *****" tile-row
+S"    *****" tile-row
+S"   ******" tile-row
+S"   ******" tile-row
+S"  *******" tile-row
+S"  *******" tile-row

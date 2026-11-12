@@ -1,0 +1,115 @@
+\ Reusable GBA library for creating and working with 8x8 tiles/characters
+\ NOTE: On terminology:
+\ - "Tiles" are the 8x8-pixel units of a background
+\ - "Tile maps" build backgrounds out of tiles by number
+\ - "Characters" are 8x8-pixel units of a sprite.
+\ - "Sprites" or "objects" are movable objects built from 1-64 characters.
+
+\ Tiles and characters have the same form:
+\ - They're always 8x8p (64px total)
+\ - They come in 4bpp and 8bpp varieties (32B or 64B)
+\ - The 4bpp ones are easy to write in ASCII art using arbitrary symbols.
+\ - 4bpp rows (8px by 4 bits each = 32 bits) fit into a cell.
+\ This library is focused around building 4bpp tiles and characters.
+
+\ On sprites =================================================================
+\ The sprites system is designed to allow a sprite much larger than 8x8 to
+\ act as one unit, by declaring its shape and size using some OAM fields.
+\ That yields this table of sizes:
+\ Size Square Sq.Tiles | Horiz. Vert.  HV.Tiles
+\ 0    8x8    1        | 16x8   8x16   2
+\ 1    16x16  4        | 32x8   8x32   4
+\ 2    32x32  16       | 32x16  16x32  8
+\ 3    64x64  64       | 64x32  32x64  32
+
+\ There's only one palette, one character number and one set of HV flip bits,
+\ of course. When there's more than 1 tile, where the other tiles come from is
+\ based on bit 6 of DISPCNT, `dispcnt-objs-1d?` here. This library always uses
+\ 2D mode, with that bit cleared. The user doesn't really have to think about
+\ it, since the library manages where the tiles go in VRAM.
+
+host definitions
+VARIABLE <tile-ptr>
+VARIABLE <ascii-depth>
+
+native CREATE <ascii-palette> 256 allot align
+host
+
+\ Host: Turn an ASCII character into a colour index.
+\ Throws if the character cannot be found in the current palette.
+: char>colour:palette ( ch -- cix )
+  <ascii-depth> @ 0 DO
+    <ascii-palette> i + c@   over = IF \ Matched
+      drop i UNLOOP EXIT THEN
+  LOOP drop
+  1 ABORT" Could not grok tile digit" ;
+
+\ Host: Turn a string into a tile-row word.
+: str>4bpp-row ( c-addr u -- row )
+  8 <> ABORT" tile row must be 8 chars long" ( c-addr )
+  0   8 0 DO
+    over i + c@ char>colour:palette ( c-addr row cix )
+    i 4 * lshift   or ( c-addr row )
+  LOOP nip ;
+
+
+target definitions
+
+\ Create a tile or character *in ROM*.
+\ Expects 8 lines to follow like: S" ........" tile-row
+\ At runtime, the given name is a CONSTANT for the ROM address.
+target :F MKTILE ( "name" --    X: -- 'tile-data ) DOES> ;
+  host acts:
+    <ascii-depth> @ 0= ABORT" No ASCII tile palette configured"
+    rodata CREATE code-space @ <tile-ptr> !
+    32 tcode-allot
+    rwdata
+  DOES> ;
+
+\ Expects an 8-character ASCII art string, and compiles it into the current
+\ MKTILE. 16-colour 4bpp depth only currently. The ASCII art is interpreted
+\ via the current `ASCII-PALETTE`.
+target :F TILE-ROW ( c-addr u -- ) ;
+  host acts: ( c-addr u -- )
+    str>4bpp-row <tile-ptr> @ tcode!
+    1 tcells <tile-ptr> +! ;
+
+\ Sets the ASCII art palette that the host side is currently using to interpret
+\ tile rows. Remember that colour index 0 is always transparent - it doesn't
+\ *need* to be a space, but it's likely you want that.
+target :F ASCII-PALETTE ( "ASCII art" -- ) ;
+  host acts: ( c-addr u )
+    dup <ascii-depth> !
+    <ascii-palette> swap move ;
+target
+
+
+\ FIXME: These assume the BG mode is 0! Modes 1 and 2 use 8bpp only.
+\ Modes 3, 4 and 5 are bitmaps and work totally differently.
+vram     CONSTANT tile-data
+vram+16k CONSTANT tile-map
+vram+64k CONSTANT char-data \ Sprites character data
+
+: tiles ( u-tiles -- u-bytes ) 5 lshift ;
+
+\ Addressing 4bpp BG tile data
+: th-tile ( i -- addr ) tiles tile-data + ;
+\ Addressing 4bpp sprite tile data
+: th-char ( i -- addr ) tiles char-data + ;
+
+\ Returns a 4bpp tile row filled with a single colour.
+: filled-row ( cix -- u-row )
+  0   8 0 DO 4 lshift   over or LOOP nip ;
+
+\ Writes the tile data for a solid single-colour tile.
+: filled-tile ( cix tile# -- )
+  >R filled-row R> th-tile ( u-row tile# )
+  8 0 DO 2dup !   cell+ LOOP 2drop ;
+
+\ Copies a single tile from e.g. ROM to BG tile VRAM.
+: move-tile ( 'tile tile# )
+  th-tile 8 move32 ;
+
+\ Copies a single character from e.g. ROM to OBJ character VRAM.
+: move-char ( 'data char# )
+  th-char 8 move32 ;

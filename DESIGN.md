@@ -636,7 +636,7 @@ Forth system. All the core has been annotated with `:F` vs. `:` to allow the
 system to omit words that are only necessary on the host and on *interactive*
 Forth targets (that's the `F` in `:F`). You don't need `INTERPRET`, dictionary
 lookup, and loads more if you aren't interpreting Forth code at runtime. If the
-whole app lives in ROM, compiler ahead-of-time, as a GBA game would be, then
+whole app lives in ROM, compiled ahead-of-time, as a GBA game would be, then
 there's no need to have all that code.
 
 ### Basic compilation
@@ -696,8 +696,8 @@ for speed, since they were generally 10% more compact and at least 2x faster.
 - Tail calls are also extremely common - that applies to `foo EXIT` too!
 - Different platforms will have different rules about the "exchange rate"
   between inlining and a call - speed vs. space, the call overhead, etc.
-- Using literals (e.g. a CONSTANT) straight into the following opcode is very
-  powerful.
+- Inlining literals (e.g. a CONSTANT) straight into the following opcode is
+  very powerful.
 - Adjacent words isn't really cutting it, there's things like `foo cells + @`
   that can be turned into a register, pre-indexed, shifted ARM read in one
   instruction!

@@ -1,146 +1,15 @@
 \ Entry point for Flappy Bird.
 \ No COLD on a non-interactive system, we need to set up the entry point.
 host REQUIRE ../display.ft
+host REQUIRE ../lib/input.ft
 host REQUIRE ../lib/vblank.ft
+host REQUIRE tiles.ft
 target definitions
 
 \ Game setup:
 \ - The pipes are one background, since they slide together.
 \ - The background art is another, static for now, later a parallax scroll.
 \ - A single sprite for the player bird. Static for now, later animated.
-
-\ The pipes come in six slices, like this:
-\   |  |     Left side, middle tube, right side
-\  [____]    Left opening, middle opening, right opening
-
-\ Of course the left/right can be accomplished by flipping them, and the
-\ top/bottom pairs in the same way.
-
-
-
-\ On drawing tiles:
-\ - They're always 8x8p
-\ - They come in 4bpp and 8bpp varieties.
-\ - The 4bpp ones are easy to write in ASCII art using arbitrary symbols.
-\ - They also fit into a cell, making them easy to pass around.
-
-\ Let me try drawing the pipe now using those symbols:
-\ Top-left corner of a pipe
-
-host definitions
-VARIABLE <tile-ptr>
-
-\ Host: Turn a character into a 4bpp colour index.
-: char>4bpp-colour ( ch -- cix )
-  dup bl = IF drop 0 EXIT THEN          \ Space: transparent, zero
-  dup '0' -   10 < IF '0' - EXIT THEN \ Plain digits
-  dup 'A' -   6  < IF 'A' - 10 + EXIT THEN
-  dup 'a' -   6  < IF 'a' - 10 + EXIT THEN
-  drop 1 ABORT" Could not grok tile digit" ;
-
-\ Host: Turn a string into a tile-row word.
-: str>4bpp-tile ( c-addr u -- row )
-  8 <> ABORT" 4bpp tile string must be 8 chars long" ( c-addr )
-  0   8 0 DO
-    over i + c@ char>4bpp-colour ( c-addr row cix )
-    i 4 * lshift   or ( c-addr row )
-  LOOP nip ;
-
-
-target definitions
-target :F MKTILE ( "name" --    X: -- 'tile-data ) DOES> ;
-  host acts:
-    rodata CREATE code-space @ <tile-ptr> !
-    8 tcells tcode-allot
-    rwdata
-  DOES> ;
-
-target :F TILE-ROW ( c-addr u -- ) ;
-  host acts: ( c-addr u -- )
-    str>4bpp-tile <tile-ptr> @ tcode!
-    1 tcells <tile-ptr> +! ;
-target
-
-
-MKTILE pipe-end-left
-S" 21111111" tile-row
-S" 23333333" tile-row
-S" 23333333" tile-row
-S" 23333333" tile-row
-S" 23333333" tile-row
-S" 23333333" tile-row
-S" 23333333" tile-row
-S" 23333333" tile-row
-
-MKTILE pipe-open-left
-S" 23333333" tile-row
-S" 23333333" tile-row
-S" 23333333" tile-row
-S" 23333333" tile-row
-S" 22222222" tile-row
-S"    23333" tile-row
-S"    23333" tile-row
-S"    23333" tile-row
-
-MKTILE pipe-end-middle
-S" 11111111" tile-row
-S" 33333333" tile-row
-S" 33333333" tile-row
-S" 33333333" tile-row
-S" 33333333" tile-row
-S" 33333333" tile-row
-S" 33333333" tile-row
-S" 33333333" tile-row
-
-MKTILE pipe-open-middle
-S" 33333333" tile-row
-S" 33333333" tile-row
-S" 33333333" tile-row
-S" 33333333" tile-row
-S" 22222222" tile-row
-S" 33333333" tile-row
-S" 33333333" tile-row
-S" 33333333" tile-row
-
-MKTILE pipe-neck-left
-S"    23333" tile-row
-S"    23333" tile-row
-S"    23333" tile-row
-S"    23333" tile-row
-S"    23333" tile-row
-S"    23333" tile-row
-S"    23333" tile-row
-S"    23333" tile-row
-
-MKTILE pipe-neck-middle
-S" 33333333" tile-row
-S" 33333333" tile-row
-S" 33333333" tile-row
-S" 33333333" tile-row
-S" 33333333" tile-row
-S" 33333333" tile-row
-S" 33333333" tile-row
-S" 33333333" tile-row
-
-
-vram     CONSTANT tile-data
-vram+16k CONSTANT tile-map
-
-: tiles ( u-tiles -- u-bytes ) 5 lshift ;
-
-\ Addressing 4bpp BG tile data
-: th-tile ( i -- addr ) tiles tile-data + ;
-
-: filled-row ( cix -- u-row )
-  0   8 0 DO 4 lshift   over or LOOP nip ;
-
-\ Writes the tile data for a solid single-colour tile.
-: filled-tile ( cix tile# -- )
-  >R filled-row R> th-tile ( u-row tile# )
-  8 0 DO 2dup !   cell+ LOOP 2drop ;
-
-: move-tile ( 'tile tile# )
-  th-tile 8 move32 ;
 
 
 \ BG tiles
@@ -151,6 +20,8 @@ vram+16k CONSTANT tile-map
 4 CONSTANT BGTILE_PIPE_NECK_MIDDLE
 5 CONSTANT BGTILE_PIPE_OPEN_LEFT
 6 CONSTANT BGTILE_PIPE_OPEN_MIDDLE
+
+0 CONSTANT CHAR_CIRCLE_WEDGE
 
 0 CONSTANT CIX_TRANSPARENT
 1 CONSTANT CIX_LIGHT_GREEN
@@ -164,7 +35,16 @@ vram+16k CONSTANT tile-map
   pipe-neck-middle BGTILE_PIPE_NECK_MIDDLE move-tile
   pipe-open-left   BGTILE_PIPE_OPEN_LEFT   move-tile
   pipe-open-middle BGTILE_PIPE_OPEN_MIDDLE move-tile
-  CIX_TRANSPARENT BGTILE_TRANSPARENT filled-tile ;
+  CIX_TRANSPARENT  BGTILE_TRANSPARENT filled-tile ;
+
+: init-char-data ( -- )
+  circle-wedge     CHAR_CIRCLE_WEDGE       move-char ;
+
+
+1 CONSTANT objpal-cold
+2 CONSTANT objpal-hot
+
+1 CONSTANT objcol-circle
 
 
 : init-palettes ( -- )
@@ -172,7 +52,11 @@ vram+16k CONSTANT tile-map
   %010000100001000   CIX_TRANSPARENT th-bgcol1 h!
   %000000101100000   CIX_DARK_GREEN  th-bgcol1 h!
   %000001111100000   CIX_GREEN       th-bgcol1 h!
-  %001101111100110   CIX_LIGHT_GREEN th-bgcol1 h! ;
+  %001101111100110   CIX_LIGHT_GREEN th-bgcol1 h!
+
+  \ Sprites are using two palettes, "hot" and "cold".
+  %000000000011100   objcol-circle   objpal-hot    th-objcol2 h!
+  %000001100011000   objcol-circle   objpal-cold   th-objcol2 h! ;
 
 32 32 * CONSTANT units/tile-map
 
@@ -226,6 +110,27 @@ $0800 CONSTANT BGMAP_VFLIP
   LOOP ;
 
 
+0 CONSTANT SPRITE_CIRCLE_NW
+1 CONSTANT SPRITE_CIRCLE_NE
+2 CONSTANT SPRITE_CIRCLE_SW
+3 CONSTANT SPRITE_CIRCLE_SE
+
+: init-objects ( -- )
+  \ Hide all the objects to start with.
+  #objects 0 DO i obj-conceal! LOOP
+
+  \ Object 0 is the NW wedge, the unflipped original sprite.
+  20 40 CHAR_CIRCLE_WEDGE objpal-cold SPRITE_CIRCLE_NW obj-init!
+  \ Object 1 is the NE wedge, and it's h-flipped only.
+  28 40 CHAR_CIRCLE_WEDGE objpal-cold SPRITE_CIRCLE_NE obj-init!
+  SPRITE_CIRCLE_NE obj-hflip+
+  \ Object 2 is the SW wedge, and it's v-flipped only.
+  20 48 CHAR_CIRCLE_WEDGE objpal-cold SPRITE_CIRCLE_SW obj-init!
+  SPRITE_CIRCLE_SW obj-vflip+
+  \ Object 2 is the SE wedge, and it's flipped both ways.
+  28 48 CHAR_CIRCLE_WEDGE objpal-cold SPRITE_CIRCLE_SE obj-init!
+  SPRITE_CIRCLE_SE dup obj-vflip+ obj-hflip+ ;
+
 
 \    0123456789012345678901234567890
 \  0             |xx|
@@ -244,12 +149,21 @@ $0800 CONSTANT BGMAP_VFLIP
 \ 18             |xx|
 \ 19             |xx|
 
+\ XXX: START HERE: VBlank, scrolling BG, sprite and input are working nicely.
+\ Next steps:
+\ - Climb and descent physics
+\ - Sprite syntax improvements:
+\   - Define multiple tiles in a single block, so it's easier to see.
+\   - Allow arbitrary ASCII art for the colours instead of hex digits
+\ - Add the bird sprites
+
 \ 32x32 tiles, 4bpp tiles, always using palette 0.
 : init-screen ( -- )
   \ Setting up BG0: mode 0 (tiled, 32x32t)
   0 bg-mode                    \ BG mode 0
   dispcnt-force-blank or       \ Force blank for now
-  0 th-bg? or                  \ BG0 on; others off
+  0 th-bg? or                  \ BG0 on
+  dispcnt-obj? or              \ OBJ on
   io-dispcnt h!
 
   0 io-dispstat h!
@@ -272,14 +186,28 @@ $04000010 CONSTANT REGH_W_BG0_HOFS
   REGH_W_BG0_HOFS h! ;
 
 
+: hot/cold ( -- )
+  btn:A pressed? IF objpal-hot ELSE objpal-cold THEN ( pal# )
+  dup SPRITE_CIRCLE_NW obj-pal!
+  dup SPRITE_CIRCLE_NE obj-pal!
+  dup SPRITE_CIRCLE_SW obj-pal!
+      SPRITE_CIRCLE_SE obj-pal! ;
+
+
 : game-start ( -- )
   boot
   init-screen init-palettes init-tile-data init-tile-map
+  init-char-data init-objects
   expose   0 scroll0x !
   init-vblanks
-  BEGIN
+  BEGIN \ Core frame loop!
+    \ Wait for the VBlank window interrupt.
     await-vblank
-    scroll++
+    \ Preamble: Generic per-frame stuff
+    read-keypad
+    \ Game logic: Actually doing games things
+    scroll++   \ Right-to-left slide of the map
+    hot/cold   \ Toggling the colour of the circle when A is pressed.
   AGAIN ;
 
 host T' game-start entry-point tcode!

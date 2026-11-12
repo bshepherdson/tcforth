@@ -2,19 +2,11 @@
 
 target definitions
 
-\ Utilities ==================================================================
-\ Toggles the given mask in a halfword.
-: h^ ( mask addr -- ) tuck h@ xor swap h! ;
-
-\ Set and clear a mask in a halfword.
-: h+ ( mask addr -- ) tuck h@   or                swap h! ;
-: h- ( mask addr -- ) tuck h@   swap invert and   swap h! ;
-
-
 \ DISPCNT - H R/W ============================================================
 $04000000 CONSTANT io-dispcnt
 
 $0010 CONSTANT dispcnt-frame-flip
+$0040 CONSTANT dispcnt-objs-1d?
 $0080 CONSTANT dispcnt-force-blank
 $0100 CONSTANT dispcnt-bg0?
 $1000 CONSTANT dispcnt-obj?
@@ -71,7 +63,9 @@ $c000 CONSTANT bgcnt-size-graphic-1024x1024
 $06000000 dup CONSTANT vram
 $4000 +   dup CONSTANT vram+16k
 $4000 +   dup CONSTANT vram+32k
-$4000 +       CONSTANT vram+48k
+$4000 +   dup CONSTANT vram+48k
+$4000 +   dup CONSTANT vram+64k
+$4000 +       CONSTANT vram+80k
 
 
 \ Palettes ===================================================================
@@ -82,6 +76,109 @@ $05000200 CONSTANT obj-palette
 : th-bgcol2 ( col# pal# -- 'h ) 4 lshift + th-bgcol1 ;
 : th-objcol1 ( col# -- 'h ) 2* obj-palette + ;
 : th-objcol2 ( col# pal# -- 'h ) 4 lshift + th-objcol1 ;
+
+\ OAM ========================================================================
+\ Each object in OAM appears in 3 parts, each 2 bytes. Each block exists
+\ 8-byte aligned in the OAM (i.e. the 4th halfword doesn't exist).
+\ NOTE: Many of these fields are scattered around or depending on other modes.
+\ Therefore they're best addressed with helper words that know how to achieve
+\ certain goals, rather than hand-rolling things.
+
+\ NOTE: On terminology:
+\ - "Tile" and "tile map" refer to the background's 8x8 tiles and layout maps.
+\ - "Character" or "char" means the 8x8 pixel data used for sprites.
+\ - "Object" and "sprite" refer to the same thing - the movable sprite.
+
+$07000000 CONSTANT oam
+
+128 CONSTANT #objects
+
+\ OBJ Attribute 0 ($00)
+$00ff CONSTANT OA0-Y
+$0100 CONSTANT OA0-ROT/SCALE?
+$0200 CONSTANT OA0-RS:DOUBLE-SIZE?
+$0200 CONSTANT OA0-!RS:DISABLE?
+$0c00 CONSTANT OA0-MODE
+$1000 CONSTANT OA0-MOSAIC?
+$2000 CONSTANT OA0-256-COLORS?
+$c000 CONSTANT OA0-SHAPE
+
+$0000 CONSTANT OBJ-MODE:NORMAL
+$0400 CONSTANT OBJ-MODE:SEMI-TRANSPARENT
+$0800 CONSTANT OBJ-MODE:OBJ-WINDOW
+
+$0000 CONSTANT OBJ-SHAPE:SQUARE
+$4000 CONSTANT OBJ-SHAPE:HORIZONTAL
+$8000 CONSTANT OBJ-SHAPE:VERTICAL
+
+\ OBJ Attribute 1 ($02)
+$01ff CONSTANT OA1-X
+$3e00 CONSTANT OA1-RS:PARAM-SEL
+$1000 CONSTANT OA1-!RS:HFLIP?
+$2000 CONSTANT OA1-!RS:VFLIP?
+$c000 CONSTANT OA1-SIZE
+
+\ OBJ Attribute 2 ($04)
+$03ff CONSTANT OA2-NUMBER
+$0c00 CONSTANT OA2-PRIORITY  \ 0 is highest
+$f000 CONSTANT OA2-PALETTE   \ Ignored with 256-colour mode.
+
+12 CONSTANT OA2<<PALETTE
+
+: attr0 ( 'attr0 -- 'attr0 ) ;
+: attr1 ( 'attr0 -- 'attr1 ) 2 + ;
+: attr2 ( 'attr0 -- 'attr2 ) 4 + ;
+
+: obj>attrs ( spr# -- 'attr0 ) 3 lshift   oam + ;
+
+: <obj-x!> ( x 'attr0 -- ) attr1   tuck h@   OA1-X bic or   swap h! ;
+: obj-x!   ( x obj# -- ) obj>attrs <obj-x!> ;
+: <obj-y!> ( y 'attr0 -- ) tuck h@   OA0-Y bic or   swap h! ;
+: obj-y!   ( y obj# -- ) obj>attrs <obj-y!> ;
+
+: obj-at   ( x y obj# -- ) obj>attrs tuck   <obj-y!> <obj-x!> ;
+
+: <obj-char!> ( char# 'attr0 )  attr2   tuck h@   OA2-NUMBER bic or   swap h! ;
+: obj-char!   ( char# obj# -- ) obj>attrs <obj-char!> ;
+
+: <obj-pal!> ( pal# 'attr0 -- )
+  attr2   tuck h@
+  OA2-PALETTE bic   swap OA2<<PALETTE lshift or
+  swap h! ;
+: obj-pal!   ( pal# obj# -- ) obj>attrs <obj-pal!> ;
+
+
+: <obj-hflip+> ( 'attr0 -- ) attr1 OA1-!RS:HFLIP? swap h+ ;
+: <obj-hflip-> ( 'attr0 -- ) attr1 OA1-!RS:HFLIP? swap h- ;
+: <obj-vflip+> ( 'attr0 -- ) attr1 OA1-!RS:VFLIP? swap h+ ;
+: <obj-vflip-> ( 'attr0 -- ) attr1 OA1-!RS:VFLIP? swap h- ;
+
+: obj-hflip+ ( obj# -- ) obj>attrs <obj-hflip+> ;
+: obj-hflip- ( obj# -- ) obj>attrs <obj-hflip-> ;
+: obj-vflip+ ( obj# -- ) obj>attrs <obj-vflip+> ;
+: obj-vflip- ( obj# -- ) obj>attrs <obj-vflip-> ;
+
+
+\ Sets the Rotation/Scaling off and the Disable on.
+: obj-conceal! ( obj# -- )
+  obj>attrs dup h@   OA0-ROT/SCALE? bic   OA0-!RS:DISABLE? or   swap h! ;
+
+
+\ Set up a default object, given those settings that are basically guaranteed
+\ to be set on every object.
+\ Defaults:
+\ - OA0: Rot/Scaling off, enabled, Normal mode, no mosaic, 16/16 colors, square
+\ - OA1: Not flipped, Size 0 (8x8 for Square)
+\ - OA2: Highest priority, i.e. draw above background.
+: obj-init! ( x y char# pal# obj# -- )
+  obj>attrs >R
+
+  OA2<<PALETTE lshift   or ( x y oa2   R: 'attr0 )
+  R@ attr2 h!   \ Saving OA2
+  R@ attr0 h!   \ Saving Y -> OA0
+  R> attr1 h! ; \ Saving X -> OA1
+
+
 
 \ Initialization =============================================================
 \ Base setup for initial testing: Simple bitmap.

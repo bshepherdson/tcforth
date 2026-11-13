@@ -50,3 +50,111 @@ S"   ******" tile-row
 S"   ******" tile-row
 S"  *******" tile-row
 S"  *******" tile-row
+
+
+S"  *.@" ascii-palette
+2 2 MKTILES bird-tiles-glide
+\  0123456701234567
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"  *          ..  " tile-row
+S"  **        ..*  " tile-row
+S" ******    ..*   " tile-row
+S"    *..********  " tile-row
+S"      ...*....@* " tile-row
+S"        *..******" tile-row
+S"       ...*      " tile-row
+S"      ...*       " tile-row
+S"      ***        " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+
+
+\ 3 or 4 frames of animation for flapping.
+\ Since it starts from the glide, they should begin moving downward, so:
+\ Flap 0: Extended downward
+\ Flap 1: Curled in
+\ Flap 2: Up and forward
+\ Flap 3: Mid-downstroke
+2 2 MKTILES bird-tiles-flap0   \ Wings extended down and back.
+\  0123456701234567
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"          *******" tile-row
+S"      ****....@* " tile-row
+S" * ***...******  " tile-row
+S"  **.. ..*.*     " tile-row
+S" *    ..*.*      " tile-row
+S"     ..*.*       " tile-row
+S"     ..*.*       " tile-row
+S"     .*.*        " tile-row
+S"    **.*         " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+
+2 2 MKTILES bird-tiles-flap1   \ Wings curled in, moving upward
+\  0123456701234567
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"          *******" tile-row
+S"      ****....@* " tile-row
+S" * ***...******  " tile-row
+S"  **..    ..*    " tile-row
+S" *        ****   " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+
+2 2 MKTILES bird-tiles-flap2   \ Wings up and forward
+\  0123456701234567
+S"                 " tile-row
+S"         **      " tile-row
+S"         ..*     " tile-row
+S"         ..*     " tile-row
+S"          ..*    " tile-row
+S"          ..*    " tile-row
+S"          ..*****" tile-row
+S"      ****....@* " tile-row
+S" * ***...******  " tile-row
+S"  **.            " tile-row
+S" *               " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+
+2 2 MKTILES bird-tiles-flap3   \ Wings mid-downstroke
+\  0123456701234567
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"          *******" tile-row
+S"      ****....@* " tile-row
+S" * ***...******  " tile-row
+S"  **. ...**      " tile-row
+S" *    ..**       " tile-row
+S"     ..**        " tile-row
+S"     ***         " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row
+S"                 " tile-row

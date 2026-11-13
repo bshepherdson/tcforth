@@ -223,3 +223,8 @@ vram+64k CONSTANT char-data \ Sprites character data
 
 : move-chars ( 'data0 u-chars char0# -- )
   th-char swap 8 * move32 ;
+
+
+\ Returns the basic DISPCNT settings this library expects. In particular, it
+\ uses 1-dimensional big sprites.
+dispcnt-objs-1d? CONSTANT dispcnt0

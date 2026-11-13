@@ -25,7 +25,12 @@ BGTILE_PIPE_BLOCK 4 + CONSTANT BGTILE_PIPE_NECK_LEFT
 BGTILE_PIPE_BLOCK 5 + CONSTANT BGTILE_PIPE_NECK_MIDDLE
 
 
-0 CONSTANT CHAR_CIRCLE_WEDGE
+0 CONSTANT CHAR_BIRD_GLIDE
+4 CONSTANT CHAR_BIRD_FLAP0
+
+: flap-index>sprite ( flap-frame -- spr# )
+  2 lshift   \ 4 characters each
+  CHAR_BIRD_FLAP0 + ;
 
 0 CONSTANT CIX_TRANSPARENT
 1 CONSTANT CIX_LIGHT_GREEN
@@ -37,13 +42,18 @@ BGTILE_PIPE_BLOCK 5 + CONSTANT BGTILE_PIPE_NECK_MIDDLE
   CIX_TRANSPARENT  BGTILE_TRANSPARENT filled-tile ;
 
 : init-char-data ( -- )
-  circle-wedge     CHAR_CIRCLE_WEDGE  move-chars ;
+  bird-tiles-glide   CHAR_BIRD_GLIDE       move-chars
+  bird-tiles-flap0   0 flap-index>sprite   move-chars
+  bird-tiles-flap1   1 flap-index>sprite   move-chars
+  bird-tiles-flap2   2 flap-index>sprite   move-chars
+  bird-tiles-flap3   3 flap-index>sprite   move-chars ;
 
 
-1 CONSTANT objpal-cold
-2 CONSTANT objpal-hot
+1 CONSTANT objpal-bird
 
-1 CONSTANT objcol-circle
+1 CONSTANT objcol-bird-brt
+2 CONSTANT objcol-bird-dull
+3 CONSTANT objcol-bird-eye
 
 
 : init-palettes ( -- )
@@ -54,8 +64,9 @@ BGTILE_PIPE_BLOCK 5 + CONSTANT BGTILE_PIPE_NECK_MIDDLE
   %001101111100110   CIX_LIGHT_GREEN th-bgcol1 h!
 
   \ Sprites are using two palettes, "hot" and "cold".
-  %000000000011100   objcol-circle   objpal-hot    th-objcol2 h!
-  %000001100011000   objcol-circle   objpal-cold   th-objcol2 h! ;
+  %000001110011100   objcol-bird-brt   objpal-bird   th-objcol2 h!
+  %000001100011000   objcol-bird-dull  objpal-bird   th-objcol2 h!
+  %000000000011100   objcol-bird-eye   objpal-bird   th-objcol2 h! ;
 
 32 32 * CONSTANT units/tile-map
 
@@ -109,10 +120,7 @@ $0800 CONSTANT BGMAP_VFLIP
   LOOP ;
 
 
-0 CONSTANT FLAPPY_NW
-1 CONSTANT FLAPPY_NE
-2 CONSTANT FLAPPY_SW
-3 CONSTANT FLAPPY_SE
+0 CONSTANT BIRD
 
 20 CONSTANT flappy-x0
 40 CONSTANT flappy-y0
@@ -121,17 +129,9 @@ $0800 CONSTANT BGMAP_VFLIP
   \ Hide all the objects to start with.
   #objects 0 DO i obj-conceal! LOOP
 
-  \ Object 0 is the NW wedge, the unflipped original sprite.
-  flappy-x0     flappy-y0     CHAR_CIRCLE_WEDGE objpal-cold FLAPPY_NW obj-init!
-  \ Object 1 is the NE wedge, and it's h-flipped only.
-  flappy-x0 8 + flappy-y0     CHAR_CIRCLE_WEDGE objpal-cold FLAPPY_NE obj-init!
-  FLAPPY_NE obj-hflip+
-  \ Object 2 is the SW wedge, and it's v-flipped only.
-  flappy-x0     flappy-y0 8 + CHAR_CIRCLE_WEDGE objpal-cold FLAPPY_SW obj-init!
-  FLAPPY_SW obj-vflip+
-  \ Object 2 is the SE wedge, and it's flipped both ways.
-  flappy-x0 8 + flappy-y0 8 + CHAR_CIRCLE_WEDGE objpal-cold FLAPPY_SE obj-init!
-  FLAPPY_SE dup obj-vflip+ obj-hflip+ ;
+  \ Object 0 is the bird, 2x2 using the 1-dimensional reckoning.
+  \ It defaults to the gliding form.
+  flappy-x0     flappy-y0     CHAR_BIRD_GLIDE objpal-bird BIRD obj-init! ;
 
 
 \    0123456789012345678901234567890
@@ -153,7 +153,6 @@ $0800 CONSTANT BGMAP_VFLIP
 
 \ XXX: START HERE: VBlank, scrolling BG, sprite and input are working nicely.
 \ Next steps:
-\ - Climb and descent physics
 \ - Add the bird sprites
 
 \ 32x32 tiles, 4bpp tiles, always using palette 0.
@@ -163,6 +162,7 @@ $0800 CONSTANT BGMAP_VFLIP
   dispcnt-force-blank or       \ Force blank for now
   0 th-bg? or                  \ BG0 on
   dispcnt-obj? or              \ OBJ on
+  dispcnt0 or                  \ Include defaults from tile lib (1-D sprites)
   io-dispcnt h!
 
   0 io-dispstat h!
@@ -174,38 +174,49 @@ $0800 CONSTANT BGMAP_VFLIP
   bgcnt-size-text-256x256 or   \ Basic size
   0 th-bgcnt h! ;
 
-VARIABLE scroll0x
+
+VARIABLE pipe-scroll     \ The BG0 scroll offset in logical units.
+3 CONSTANT pipe-scroll>> \ Factor of 8 between the pipe-scroll and pixels.
+8 CONSTANT pipe-dx       \ Speed of the pipes in units per frame.
+
 
 $04000010 CONSTANT REGH_W_BG0_HOFS
 
 : scroll++ ( -- )
-  scroll0x @
-  1+ 255 and
-  dup scroll0x !
+  pipe-scroll @
+  pipe-dx +
+  dup pipe-scroll !
+  pipe-scroll>> rshift 255 and
   REGH_W_BG0_HOFS h! ;
 
 
-: hot/cold ( -- )
-  btn:A pressed? IF objpal-hot ELSE objpal-cold THEN ( pal# )
-  dup FLAPPY_NW obj-pal!
-  dup FLAPPY_NE obj-pal!
-  dup FLAPPY_SW obj-pal!
-      FLAPPY_SE obj-pal! ;
+\ Let's call it roughly 2 flaps per second. At 60 fps and with a 4-step
+\ animation that's 8 steps per second or roughly 8 frames each.
+VARIABLE flap-counter
+
+: flap-sprite ( flaps -- spr# ) 3 rshift   3 and   flap-index>sprite ;
+
+: flap++ ( -- )
+  btn:A pressed? IF \ Flapping
+    flap-counter @   1+   dup flap-counter ! ( flaps )
+    flap-sprite
+  ELSE \ Gliding
+    0 flap-counter !
+    CHAR_BIRD_GLIDE
+  THEN
+  BIRD obj-char! ;
+
 
 : flappy-y! ( y-px -- )
-  dup FLAPPY_NW obj-y!
-  dup FLAPPY_NE obj-y!
-  8 +
-  dup FLAPPY_SW obj-y!
-      FLAPPY_SE obj-y! ;
+  BIRD obj-y!
+  BIRD obj-16x16! ;
 
-VARIABLE step-ready?
 
 : game-start ( -- )
   boot
   init-screen init-palettes init-tile-data init-tile-map
   init-char-data init-objects
-  expose   0 scroll0x !
+  expose   0 pipe-scroll !
   init-sim
   init-vblanks
   BEGIN \ Core frame loop!
@@ -214,14 +225,12 @@ VARIABLE step-ready?
     \ Preamble: Generic per-frame stuff
     read-keypad
     \ Game logic: Actually doing games things
-    \ scroll++   \ Right-to-left slide of the map
-    hot/cold   \ Toggling the colour of the circle when A is pressed.
+    scroll++   \ Right-to-left slide of the map
+    \ hot/cold   \ Toggling the colour of the circle when A is pressed.
+    flap++
 
-    \ btn:B pressed?   step-go? and IF \ Step forward 1 frame.
-      btn:A pressed? flappy-sim flappy-y! \ Sim a frame of physics, update y-coordinate.
-      step-ready? OFF      \ Latch until B is released.
-    \ THEN
-    btn:B pressed? IF step-ready? ON THEN \ B released, unlatch stepper
+    \ Sim a frame of physics, update y-coordinate.
+    btn:A pressed? flappy-sim flappy-y!
   AGAIN ;
 
 host T' game-start entry-point tcode!

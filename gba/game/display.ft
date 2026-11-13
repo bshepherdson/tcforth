@@ -166,6 +166,32 @@ $f000 CONSTANT OA2-PALETTE   \ Ignored with 256-colour mode.
   obj>attrs dup h@   OA0-ROT/SCALE? bic   OA0-!RS:DISABLE? or   swap h! ;
 
 
+$0000 CONSTANT SHAPE_SQUARE
+$4000 CONSTANT SHAPE_HORIZ
+$8000 CONSTANT SHAPE_VERT
+
+: <obj-shape!> ( shape   'attr0 -- ) OA0-SHAPE <h-field!> ;
+: <obj-size!>  ( size0-3 'attr0 -- )
+  attr1   swap 14 lshift swap   OA1-SIZE <h-field!> ;
+
+\ ( obj# -- ) for all of these.
+: obj-8x8!   obj>attrs SHAPE_SQUARE over <obj-shape!>   0 swap <obj-size!> ;
+: obj-16x16! obj>attrs SHAPE_SQUARE over <obj-shape!>   1 swap <obj-size!> ;
+: obj-32x32! obj>attrs SHAPE_SQUARE over <obj-shape!>   2 swap <obj-size!> ;
+: obj-64x64! obj>attrs SHAPE_SQUARE over <obj-shape!>   3 swap <obj-size!> ;
+
+: obj-16x8!  obj>attrs SHAPE_HORIZ  over <obj-shape!>   0 swap <obj-size!> ;
+: obj-32x8!  obj>attrs SHAPE_HORIZ  over <obj-shape!>   1 swap <obj-size!> ;
+: obj-32x16! obj>attrs SHAPE_HORIZ  over <obj-shape!>   2 swap <obj-size!> ;
+: obj-64x32! obj>attrs SHAPE_HORIZ  over <obj-shape!>   3 swap <obj-size!> ;
+
+: obj-8x16!  obj>attrs SHAPE_VERT   over <obj-shape!>   0 swap <obj-size!> ;
+: obj-8x32!  obj>attrs SHAPE_VERT   over <obj-shape!>   1 swap <obj-size!> ;
+: obj-16x32! obj>attrs SHAPE_VERT   over <obj-shape!>   2 swap <obj-size!> ;
+: obj-32x64! obj>attrs SHAPE_VERT   over <obj-shape!>   3 swap <obj-size!> ;
+
+
+
 \ Set up a default object, given those settings that are basically guaranteed
 \ to be set on every object.
 \ Defaults:

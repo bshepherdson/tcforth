@@ -76,17 +76,26 @@ VARIABLE <tile-py>       \ Y-coordinate *in pixels* into this block of tiles.
 : bytes/tile ( -- u-bytes ) bytes/px-1tile   3 lshift ;
 
 
-\ The size in bytes of a complete *vertical pixel* row with the given width
-\ of tiles. This is the "pitch", the distance the pixel data pointer advances
-\ from Y=n to Y=n+1. It depends on the colour depth and the <tiles-width> of
-\ the block we're drawing.
-: bytes/px-row  ( -- u-bytes ) <tiles-width> @   bytes/px-1tile * ;
+\ The size in bytes of a complete tile row with the given width of tiles.
+: bytes/tile-row  ( -- u-bytes ) <tiles-width> @   bytes/tile * ;
+
+: py>tiles-offset ( py -- u-bytes-tiles-offset )
+  3 rshift   bytes/tile-row * ;
+
+: py>line-offset  ( py -- u-bytes-offset-for-pixel-lines )
+  7 and   bytes/px-1tile * ;
 
 \ Host: Returns the address of the leftmost byte of the <tile-py> row.
-\ All 8 rows of tile N come before all 8 rows of tile N+1.
-\ So each complete row of the block of tiles is bytes/px-row wide in bytes.
+\ - All 8 rows of tile N come before all 8 rows of tile N+1.
+\   - Therefore <row-left> only advances by bytes/px-1tile *within* tile N.
+\ - Crossing to the next row of tiles, tile N+w, means advancing by
+\   bytes/tile * <tile-width>.
+\ - So we have to split the <tile-py> value into the low 3 bits (pixels in tile)
+\   and the rest (vertical tiles).
 : <row-left> ( -- 'pixels )
-  <tile-py> @   bytes/px-row *   <tile-ptr> @ + ;
+  <tile-py> @
+  dup py>tiles-offset   swap py>line-offset   + ( byte-offset )
+  <tile-ptr> @ + ;
 
 \ Host: Turn 8 characters into 8 bytes of pixel data at 'byte.
 : str>px-row:8bpp ( c-addr u 'byte -- )
@@ -132,15 +141,20 @@ target definitions
 \ Where each row has 8 * width characters in it.
 \ At runtime, the given name is a 2CONSTANT: ( 'pixels u-tiles )
 \ giving the address in ROM and the number of tiles.
-target :F MKTILES ( width height "name" --    X: -- 'tile-data u-tiles ) DOES> ;
+target :F MKTILES ( width height "name" --    X: -- 'tile-data u-tiles )
+  DOES> dup cell+   swap @ ;
   host acts:
     <ascii-depth> @ 0= ABORT" No ASCII tile palette configured"
-    rodata CREATE code-space @ <tile-ptr> !
-    2dup *   bytes/tile *   tcode-allot      ( w h )
+    rodata CREATE 2dup *   ( w h w*h )
+    dup tcode,                  \ Compile the total tile count first.
+    code-space @ <tile-ptr> !   \ Tile data starts here, note that address.
+    bytes/tile *   tcode-allot  \ Make space for the whole thing ( w h )
     <tiles-height> !   <tiles-width> !  ( )
     0 <tile-py> !
     rwdata
-  DOES> ;
+  DOES> ( 'u-tiles )
+    dup tcell+   swap tcode@
+;
 
 \ Expects an ASCII art string whose length is a multiple of 8 and matches the
 \ current <tile-width> based on the user's MKTILE call.
@@ -189,10 +203,23 @@ vram+64k CONSTANT char-data \ Sprites character data
   >R filled-row R> th-tile ( u-row tile# )
   8 0 DO 2dup !   cell+ LOOP 2drop ;
 
+\ FIXME: These only work on 4bpp tiles, since they assume each `u-tile` is
+\ 32B long. It's tempting to make all of this very declarative and have the
+\ host code do all the bookkeeping, but there may be many more tiles in ROM
+\ than fit in VRAM, and the same tile data can be loaded in different places.
+\ So ultimately it's up to the game author where they want to copy pixel data
+\ into VRAM and what they want to call individual tile numbers.
+
 \ Copies a single tile from e.g. ROM to BG tile VRAM.
-: move-tile ( 'tile tile# )
+: move-tile ( 'tile tile# -- )
   th-tile 8 move32 ;
 
+: move-tiles ( 'tile0 u-tiles tile0# -- )
+  th-tile swap 8 * move32 ;
+
 \ Copies a single character from e.g. ROM to OBJ character VRAM.
-: move-char ( 'data char# )
+: move-char ( 'data char# -- )
   th-char 8 move32 ;
+
+: move-chars ( 'data0 u-chars char0# -- )
+  th-char swap 8 * move32 ;

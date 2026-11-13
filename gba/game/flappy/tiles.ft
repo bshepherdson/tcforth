@@ -12,65 +12,32 @@ target definitions
 S"  -+." ascii-palette
 
 4bpp
-1 1 MKTILES pipe-end-left
-S" +-------" tile-row
-S" +......." tile-row
-S" +......." tile-row
-S" +......." tile-row
-S" +......." tile-row
-S" +......." tile-row
-S" +......." tile-row
-S" +......." tile-row
-
-1 1 MKTILES pipe-open-left
-S" +......." tile-row
-S" +......." tile-row
-S" +......." tile-row
-S" +......." tile-row
-S" ++++++++" tile-row
-S"    +...." tile-row
-S"    +...." tile-row
-S"    +...." tile-row
-
-1 1 MKTILES pipe-end-middle
-S" --------" tile-row
-S" ........" tile-row
-S" ........" tile-row
-S" ........" tile-row
-S" ........" tile-row
-S" ........" tile-row
-S" ........" tile-row
-S" ........" tile-row
-
-1 1 MKTILES pipe-open-middle
-S" ........" tile-row
-S" ........" tile-row
-S" ........" tile-row
-S" ........" tile-row
-S" ++++++++" tile-row
-S" ........" tile-row
-S" ........" tile-row
-S" ........" tile-row
-
-1 1 MKTILES pipe-neck-left
-S"    +...." tile-row
-S"    +...." tile-row
-S"    +...." tile-row
-S"    +...." tile-row
-S"    +...." tile-row
-S"    +...." tile-row
-S"    +...." tile-row
-S"    +...." tile-row
-
-1 1 MKTILES pipe-neck-middle
-S" ........" tile-row
-S" ........" tile-row
-S" ........" tile-row
-S" ........" tile-row
-S" ........" tile-row
-S" ........" tile-row
-S" ........" tile-row
-S" ........" tile-row
+2 3 MKTILES pipe-tiles
+\  [ LEFT ][MIDDLE]
+S" +---------------" tile-row \ v PIPE_END
+S" +..............." tile-row
+S" +..............." tile-row
+S" +..............." tile-row
+S" +..............." tile-row
+S" +..............." tile-row
+S" +..............." tile-row
+S" +..............." tile-row \ ^ PIPE_END
+S" +..............." tile-row \ v PIPE_OPEN
+S" +..............." tile-row
+S" +..............." tile-row
+S" +..............." tile-row
+S" ++++++++++++++++" tile-row
+S"    +............" tile-row
+S"    +............" tile-row
+S"    +............" tile-row \ ^ PIPE_OPEN
+S"    +............" tile-row \ v PIPE_NECK
+S"    +............" tile-row
+S"    +............" tile-row
+S"    +............" tile-row
+S"    +............" tile-row
+S"    +............" tile-row
+S"    +............" tile-row
+S"    +............" tile-row \ ^ PIPE_NECK
 
 
 S"  *" ascii-palette

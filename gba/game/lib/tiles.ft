@@ -25,15 +25,37 @@
 \ There's only one palette, one character number and one set of HV flip bits,
 \ of course. When there's more than 1 tile, where the other tiles come from is
 \ based on bit 6 of DISPCNT, `dispcnt-objs-1d?` here. This library always uses
-\ 2D mode, with that bit cleared. The user doesn't really have to think about
-\ it, since the library manages where the tiles go in VRAM.
+\ 1D mode, with that bit set. The user doesn't really have to think about
+\ it, since the library manages where the tiles go in ROM and VRAM.
+
+\ It also means that for both a sprite or multi-tile background block, the
+\ big pixel block ends up numbered like this:
+\ +----+----+----+----+
+\ |  0 |  1 |  2 |  3 |
+\ +----+----+----+----+
+\ |  4 |  5 |  6 |  7 |
+\ +----+----+----+----+
+\ |  8 |  9 | 10 | 11 |
+\ +----+----+----+----+
+\ | 12 | 13 | 14 | 15 |
+\ +----+----+----+----+
+\ | 16 | 17 | 18 | 19 |
+\ +----+----+----+----+
+
+\ And the MKTILE name works like a 2CONSTANT: ( -- 'tile0-in-rom u-tiles )
 
 host definitions
 VARIABLE <tile-ptr>
 VARIABLE <ascii-depth>
-
 native CREATE <ascii-palette> 256 allot align
 host
+
+
+VARIABLE <color-depth>   \ 4 or 8
+VARIABLE <tiles-width>   \ Tiles per row, 4 above
+VARIABLE <tiles-height>  \ Tiles per column, 5 above
+VARIABLE <tile-py>       \ Y-coordinate *in pixels* into this block of tiles.
+\ <tile-ptr> has the address of tile 0.
 
 \ Host: Turn an ASCII character into a colour index.
 \ Throws if the character cannot be found in the current palette.
@@ -44,35 +66,90 @@ host
   LOOP drop
   1 ABORT" Could not grok tile digit" ;
 
-\ Host: Turn a string into a tile-row word.
-: str>4bpp-row ( c-addr u -- row )
-  8 <> ABORT" tile row must be 8 chars long" ( c-addr )
-  0   8 0 DO
-    over i + c@ char>colour:palette ( c-addr row cix )
-    i 4 * lshift   or ( c-addr row )
-  LOOP nip ;
+\ The number of bytes occupied by a *single pixel* of a since tile.
+\ This is actually the colour depth, since D bits/px * 8 px = D bytes/px.
+: bytes/px-1tile ( -- u-bytes ) <color-depth> @ ;
+
+\ The size of a single tile in bytes. 8 times the bytes/px-1tile.
+\ This is the gap between row R of tile N to row R of tile N+1.
+\ (This is the horizontal tile-to-tile gap.)
+: bytes/tile ( -- u-bytes ) bytes/px-1tile   3 lshift ;
+
+
+\ The size in bytes of a complete *vertical pixel* row with the given width
+\ of tiles. This is the "pitch", the distance the pixel data pointer advances
+\ from Y=n to Y=n+1. It depends on the colour depth and the <tiles-width> of
+\ the block we're drawing.
+: bytes/px-row  ( -- u-bytes ) <tiles-width> @   bytes/px-1tile * ;
+
+\ Host: Returns the address of the leftmost byte of the <tile-py> row.
+\ All 8 rows of tile N come before all 8 rows of tile N+1.
+\ So each complete row of the block of tiles is bytes/px-row wide in bytes.
+: <row-left> ( -- 'pixels )
+  <tile-py> @   bytes/px-row *   <tile-ptr> @ + ;
+
+\ Host: Turn 8 characters into 8 bytes of pixel data at 'byte.
+: str>px-row:8bpp ( c-addr u 'byte -- )
+  nip   8 0 DO ( c-addr 'byte )
+    over i + c@   char>colour:palette
+    over i + tcode-c! ( c-addr 'byte )
+  LOOP 2drop ;
+
+: str>px-row:4bpp ( c-addr u 'byte -- )
+  nip   4 0 DO ( c-addr 'byte )
+    >R dup  c@ char>colour:palette ( c-addr lo         R: 'byte )
+    over 1+ c@ char>colour:palette ( c-addr lo hi      R: 'byte )
+    4 lshift or                    ( c-addr b-pixels   R: 'byte )
+    R@ tcode-c!                    ( c-addr            R: 'byte )
+    2 +   R> 1+                    ( c-addr+2 'byte+1 )
+  LOOP 2drop ;
+
+\ Host: Consumes 8 bytes of the host string, turning them into 4 or 8 bytes of
+\ pixel data that's written starting at 'byte in the ROM.
+: str>px-row ( c-addr u 'byte -- )
+  <color-depth> @   8 = IF str>px-row:8bpp ELSE str>px-row:4bpp THEN ;
+
+\ Host: Turn a string for a complete row into bytes written to ROM.
+\ Advances <tile-py> when it's done.
+: str>tile-row! ( c-addr u -- )
+  <tiles-width> @ 8 *   over <> ABORT" tile row must have exact length"
+  <row-left> ( c-addr u 'byte )
+  ." <tile-py> is " <tile-py> @ . ." so row left is " dup hex. cr
+  BEGIN over WHILE
+    >R 2dup R@ str>px-row ( c-addr u    R: 'byte )
+    8 /string
+    R> bytes/tile +   \ Advances 'byte to the same px-row in the next tile.
+  REPEAT ( c-addr 0 'byte )
+  2drop drop
+  1 <tile-py> +! ;
 
 
 target definitions
 
-\ Create a tile or character *in ROM*.
-\ Expects 8 lines to follow like: S" ........" tile-row
-\ At runtime, the given name is a CONSTANT for the ROM address.
-target :F MKTILE ( "name" --    X: -- 'tile-data ) DOES> ;
+\ Create a block of tiles (or characters) *in ROM*.
+\ The width and height are in *tiles*, which are 8x8.
+\ Expects 8 * height lines to follow like: S" ........" tile-row
+\ Where each row has 8 * width characters in it.
+\ At runtime, the given name is a 2CONSTANT: ( 'pixels u-tiles )
+\ giving the address in ROM and the number of tiles.
+target :F MKTILES ( width height "name" --    X: -- 'tile-data u-tiles ) DOES> ;
   host acts:
     <ascii-depth> @ 0= ABORT" No ASCII tile palette configured"
     rodata CREATE code-space @ <tile-ptr> !
-    32 tcode-allot
+    2dup *   bytes/tile *   tcode-allot      ( w h )
+    <tiles-height> !   <tiles-width> !  ( )
+    0 <tile-py> !
     rwdata
   DOES> ;
 
-\ Expects an 8-character ASCII art string, and compiles it into the current
-\ MKTILE. 16-colour 4bpp depth only currently. The ASCII art is interpreted
-\ via the current `ASCII-PALETTE`.
+\ Expects an ASCII art string whose length is a multiple of 8 and matches the
+\ current <tile-width> based on the user's MKTILE call.
+\ Turns the string into bytes containing 1 or 2 colour indexes and compiles it
+\ into the current MKTILES.
+\ The ASCII art is interpreted via the current `ASCII-PALETTE`.
 target :F TILE-ROW ( c-addr u -- ) ;
   host acts: ( c-addr u -- )
-    str>4bpp-row <tile-ptr> @ tcode!
-    1 tcells <tile-ptr> +! ;
+    str>tile-row! ;
 
 \ Sets the ASCII art palette that the host side is currently using to interpret
 \ tile rows. Remember that colour index 0 is always transparent - it doesn't
@@ -81,7 +158,13 @@ target :F ASCII-PALETTE ( "ASCII art" -- ) ;
   host acts: ( c-addr u )
     dup <ascii-depth> !
     <ascii-palette> swap move ;
+
+target :F 4BPP ( -- ) ;
+  host acts: 4 <color-depth> ! ;
+target :F 8BPP ( -- ) ;
+  host acts: 8 <color-depth> ! ;
 target
+
 
 
 \ FIXME: These assume the BG mode is 0! Modes 1 and 2 use 8bpp only.

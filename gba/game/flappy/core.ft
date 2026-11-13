@@ -3,6 +3,7 @@
 host REQUIRE ../display.ft
 host REQUIRE ../lib/input.ft
 host REQUIRE ../lib/vblank.ft
+host REQUIRE physics.ft
 host REQUIRE tiles.ft
 target definitions
 
@@ -108,26 +109,29 @@ $0800 CONSTANT BGMAP_VFLIP
   LOOP ;
 
 
-0 CONSTANT SPRITE_CIRCLE_NW
-1 CONSTANT SPRITE_CIRCLE_NE
-2 CONSTANT SPRITE_CIRCLE_SW
-3 CONSTANT SPRITE_CIRCLE_SE
+0 CONSTANT FLAPPY_NW
+1 CONSTANT FLAPPY_NE
+2 CONSTANT FLAPPY_SW
+3 CONSTANT FLAPPY_SE
+
+20 CONSTANT flappy-x0
+40 CONSTANT flappy-y0
 
 : init-objects ( -- )
   \ Hide all the objects to start with.
   #objects 0 DO i obj-conceal! LOOP
 
   \ Object 0 is the NW wedge, the unflipped original sprite.
-  20 40 CHAR_CIRCLE_WEDGE objpal-cold SPRITE_CIRCLE_NW obj-init!
+  flappy-x0     flappy-y0     CHAR_CIRCLE_WEDGE objpal-cold FLAPPY_NW obj-init!
   \ Object 1 is the NE wedge, and it's h-flipped only.
-  28 40 CHAR_CIRCLE_WEDGE objpal-cold SPRITE_CIRCLE_NE obj-init!
-  SPRITE_CIRCLE_NE obj-hflip+
+  flappy-x0 8 + flappy-y0     CHAR_CIRCLE_WEDGE objpal-cold FLAPPY_NE obj-init!
+  FLAPPY_NE obj-hflip+
   \ Object 2 is the SW wedge, and it's v-flipped only.
-  20 48 CHAR_CIRCLE_WEDGE objpal-cold SPRITE_CIRCLE_SW obj-init!
-  SPRITE_CIRCLE_SW obj-vflip+
+  flappy-x0     flappy-y0 8 + CHAR_CIRCLE_WEDGE objpal-cold FLAPPY_SW obj-init!
+  FLAPPY_SW obj-vflip+
   \ Object 2 is the SE wedge, and it's flipped both ways.
-  28 48 CHAR_CIRCLE_WEDGE objpal-cold SPRITE_CIRCLE_SE obj-init!
-  SPRITE_CIRCLE_SE dup obj-vflip+ obj-hflip+ ;
+  flappy-x0 8 + flappy-y0 8 + CHAR_CIRCLE_WEDGE objpal-cold FLAPPY_SE obj-init!
+  FLAPPY_SE dup obj-vflip+ obj-hflip+ ;
 
 
 \    0123456789012345678901234567890
@@ -150,9 +154,6 @@ $0800 CONSTANT BGMAP_VFLIP
 \ XXX: START HERE: VBlank, scrolling BG, sprite and input are working nicely.
 \ Next steps:
 \ - Climb and descent physics
-\ - Sprite syntax improvements:
-\   - Define multiple tiles in a single block, so it's easier to see.
-\   - Allow arbitrary ASCII art for the colours instead of hex digits
 \ - Add the bird sprites
 
 \ 32x32 tiles, 4bpp tiles, always using palette 0.
@@ -186,17 +187,26 @@ $04000010 CONSTANT REGH_W_BG0_HOFS
 
 : hot/cold ( -- )
   btn:A pressed? IF objpal-hot ELSE objpal-cold THEN ( pal# )
-  dup SPRITE_CIRCLE_NW obj-pal!
-  dup SPRITE_CIRCLE_NE obj-pal!
-  dup SPRITE_CIRCLE_SW obj-pal!
-      SPRITE_CIRCLE_SE obj-pal! ;
+  dup FLAPPY_NW obj-pal!
+  dup FLAPPY_NE obj-pal!
+  dup FLAPPY_SW obj-pal!
+      FLAPPY_SE obj-pal! ;
 
+: flappy-y! ( y-px -- )
+  dup FLAPPY_NW obj-y!
+  dup FLAPPY_NE obj-y!
+  8 +
+  dup FLAPPY_SW obj-y!
+      FLAPPY_SE obj-y! ;
+
+VARIABLE step-ready?
 
 : game-start ( -- )
   boot
   init-screen init-palettes init-tile-data init-tile-map
   init-char-data init-objects
   expose   0 scroll0x !
+  init-sim
   init-vblanks
   BEGIN \ Core frame loop!
     \ Wait for the VBlank window interrupt.
@@ -204,8 +214,14 @@ $04000010 CONSTANT REGH_W_BG0_HOFS
     \ Preamble: Generic per-frame stuff
     read-keypad
     \ Game logic: Actually doing games things
-    scroll++   \ Right-to-left slide of the map
+    \ scroll++   \ Right-to-left slide of the map
     hot/cold   \ Toggling the colour of the circle when A is pressed.
+
+    \ btn:B pressed?   step-go? and IF \ Step forward 1 frame.
+      btn:A pressed? flappy-sim flappy-y! \ Sim a frame of physics, update y-coordinate.
+      step-ready? OFF      \ Latch until B is released.
+    \ THEN
+    btn:B pressed? IF step-ready? ON THEN \ B released, unlatch stepper
   AGAIN ;
 
 host T' game-start entry-point tcode!

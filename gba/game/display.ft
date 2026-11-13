@@ -2,6 +2,9 @@
 
 target definitions
 
+240 CONSTANT screen-width
+160 CONSTANT screen-height
+
 \ DISPCNT - H R/W ============================================================
 $04000000 CONSTANT io-dispcnt
 
@@ -131,32 +134,31 @@ $f000 CONSTANT OA2-PALETTE   \ Ignored with 256-colour mode.
 
 : obj>attrs ( spr# -- 'attr0 ) 3 lshift   oam + ;
 
-: <obj-x!> ( x 'attr0 -- ) attr1   tuck h@   OA1-X bic or   swap h! ;
+: <h-field!> ( new-field 'h mask -- )
+  over h@       ( new-field 'h mask raw-whole )
+  over bic >R   ( new-field 'h mask    R: blanked-whole )
+  rot and       ( 'h masked-field      R: blanked-whole )
+  R> or swap h! ;
+
+: <obj-x!> ( x 'attr0 -- ) attr1 OA1-X <h-field!> ;
+: <obj-y!> ( y 'attr0 -- ) OA0-Y <h-field!> ;
 : obj-x!   ( x obj# -- ) obj>attrs <obj-x!> ;
-: <obj-y!> ( y 'attr0 -- ) tuck h@   OA0-Y bic or   swap h! ;
 : obj-y!   ( y obj# -- ) obj>attrs <obj-y!> ;
 
 : obj-at   ( x y obj# -- ) obj>attrs tuck   <obj-y!> <obj-x!> ;
 
-: <obj-char!> ( char# 'attr0 )  attr2   tuck h@   OA2-NUMBER bic or   swap h! ;
+: <obj-char!> ( char# 'attr0 )  attr2 OA2-NUMBER <h-field!> ;
 : obj-char!   ( char# obj# -- ) obj>attrs <obj-char!> ;
 
 : <obj-pal!> ( pal# 'attr0 -- )
-  attr2   tuck h@
-  OA2-PALETTE bic   swap OA2<<PALETTE lshift or
-  swap h! ;
+  attr2   swap OA2<<PALETTE lshift swap   OA2-PALETTE <h-field!> ;
 : obj-pal!   ( pal# obj# -- ) obj>attrs <obj-pal!> ;
 
 
-: <obj-hflip+> ( 'attr0 -- ) attr1 OA1-!RS:HFLIP? swap h+ ;
-: <obj-hflip-> ( 'attr0 -- ) attr1 OA1-!RS:HFLIP? swap h- ;
-: <obj-vflip+> ( 'attr0 -- ) attr1 OA1-!RS:VFLIP? swap h+ ;
-: <obj-vflip-> ( 'attr0 -- ) attr1 OA1-!RS:VFLIP? swap h- ;
-
-: obj-hflip+ ( obj# -- ) obj>attrs <obj-hflip+> ;
-: obj-hflip- ( obj# -- ) obj>attrs <obj-hflip-> ;
-: obj-vflip+ ( obj# -- ) obj>attrs <obj-vflip+> ;
-: obj-vflip- ( obj# -- ) obj>attrs <obj-vflip-> ;
+: obj-hflip+ ( obj# -- ) obj>attrs attr1 OA1-!RS:HFLIP? swap h+ ;
+: obj-hflip- ( obj# -- ) obj>attrs attr1 OA1-!RS:HFLIP? swap h- ;
+: obj-vflip+ ( obj# -- ) obj>attrs attr1 OA1-!RS:VFLIP? swap h+ ;
+: obj-vflip- ( obj# -- ) obj>attrs attr1 OA1-!RS:VFLIP? swap h- ;
 
 
 \ Sets the Rotation/Scaling off and the Disable on.

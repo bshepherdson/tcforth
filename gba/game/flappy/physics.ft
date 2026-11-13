@@ -1,0 +1,128 @@
+\ Physics logic for Flappy
+target definitions
+
+\ TODO: Probably much of this could be moved out to a reusable physics library.
+
+\ GBA does not have a FPU in hardware. Therefore this works with fixed-point
+\ values, e.g. mm instead of m, and the pixel values are rounded to give decent
+\ percision.
+
+\ With a range of +/- 2 billion and a 320x240 screen, we can happily work with
+\ millipixels and milliframes and get a decent resolution.
+\ And actually using round powers of 2 makes life better, so let's actually use
+\ 8 bits of fractional space. And also since most of the calculations are done
+\ a frame at a time, we gain nothing by making time more granular while
+\ simulating.
+
+\ Crossing the entire screen within 1 frame means:
+\   320         pixels    per frame
+\ = 320*256     subpixels per frame
+\ = 81920       subpixels per frame
+\ So we've got headroom for about 100x faster than that and it's still good.
+
+\ Using 256 rather than 1000 or 1024 means the "division" is a shift, for speed.
+
+
+\ Since we're generally simulating frame by frame, cascading differences is the
+\ way to go. The acceleration is an input, perhaps constant (e.g. gravity) and
+\ perhaps computed (e.g. engine output changes with RPM and drag). This is added
+\ to the instantaneous speed and then that speed adjusts the position for this
+\ frame. That gets rounded to the pixel position of the object.
+
+\ General-purpose physics ====================================================
+: phpixels  ( n-px -- n-phpx ) 8 lshift ;   host acts: 8 lshift ; target
+: phpixels> ( n-phpx -- n-px ) 8 rshift ;
+
+
+: phsec     ( n-s -- n-fr ) 60 * ;
+: phsec>    ( n-fr -- n-s ) 60 / ; \ PERF: Division is slow.
+
+
+\ Distances are represented in subpixels: px/256.
+\ Times are represented in frames: seconds / 60.
+\ Speeds are thus in subpixels per subframe.
+\ Accelerations are thus in subpixels per subframe per subframe.
+
+: accel  ( n-vel n-acc -- n-vel' ) + ;
+: travel ( n-pos n-vel -- n-pos' ) + ;
+
+
+
+\ Flappy-specific physics ====================================================
+VARIABLE flappy-y
+VARIABLE flappy-dy
+
+20 CONSTANT flappy-x0
+40 CONSTANT flappy-y0
+
+16            phpixels CONSTANT flappy-height-phpx
+screen-height phpixels CONSTANT screen-height-phpx
+
+screen-height-phpx flappy-height-phpx - CONSTANT flappy-max-y
+
+\ The terminal velocity, in both directions, is clamped at 1 screen per second,
+\ to keep it from getting out of hand for humans. Or rather at 1/64th of a
+\ screen per frame, since that's close enough and we don't have host-side /
+screen-height-phpx 6 rshift CONSTANT terminal-velocity
+
+: clamp-tv ( v-phpx/fr -- v-phpx/fr )
+  terminal-velocity min   terminal-velocity negate max ;
+
+: clamp-bounds ( v-phpx/fr y-phpx -- v-phpx/fr y-phpx )
+  over 0< IF \ Heading upward
+    dup 0 <= IF 2drop 0 0 THEN \ Catch the top edge
+  ELSE \ Heading downward
+    dup flappy-max-y >= IF 2drop 0 flappy-max-y THEN \ Catch the bottom edge
+  THEN ;
+
+\ Downward acceleration when gravity applies, let's use 9.81 pixels/s^2 and see
+\ how that feels. That's 2511.36 subpixels / s^2 = 41.856 subpixels / frame^2
+\ These are positive since +y is downward.
+20  CONSTANT flappy-g/fr
+-30 CONSTANT flappy-fly/fr
+
+: flappy-accel ( flapping? -- ddy-phpx/fr^2 )
+  IF flappy-fly/fr ELSE flappy-g/fr THEN ;
+
+\ The classical formula for drag is:
+\   Fd = 1/2 r v^2 Cd A
+\ where r (rho) is the medium's density in kg/m^3, v is velocity in m/s,
+\ Cd is a dimensionless drag coefficient for the object, and A is the cross-
+\ sectional area facing the airflow, in m^2.
+\ We actually want the acceleration, not force, so that's actually:
+\   m a = 1/2 r v^2 Cd A
+\   a = 1/2m r v^2 Cd A
+\ and here we can treat m, r, Cd and A all constant, and throw in the 1/2:
+\   D = 1/2m r Cd A
+\   a = D v^2
+\ The best way to compute this D is to work backwards from my eyeballed terminal
+\ velocity of 1 screen per second:
+\   v = 160 px/s = 683 phpx/fr
+\ Gravity is 20 phpx/fr^2 and putting that in equilibrium means
+\   a = -20 phpx/fr^2 = D * 683 phpx^2 / fr^2
+\   D = -0.00004287346 = -2.8098 * 2^-16
+\ So we can approximate it with `3 *  16 rshift`.
+\ Note that the sign of the drag is always reversed, i.e. it's pulling against
+\ the direction of motion. Also rshift is unsigned, so we work with the positive
+\ value and then negate.
+: drag ( dy -- ddy-drag )
+  dup   dup *   3 * 16 rshift   ( dy ddy-abs )
+  swap 0 >= IF negate THEN ;
+
+
+: init-sim ( -- )
+  flappy-y0 phpixels flappy-y  !
+  0                  flappy-dy ! ;
+
+: flappy-sim ( flapping? -- y-px )
+  flappy-accel       ( ddy-accel )
+  flappy-dy @        ( ddy-accel dy0 )
+  dup drag           ( ddy-accel dy0 ddy-drag )
+  + +                ( dy )
+
+  \ Compute the would-be new y value, then clamp both dy and y.
+  flappy-y @ over accel  ( dy y-raw )
+  clamp-bounds           ( dy y )
+
+  tuck flappy-y !   flappy-dy ! ( y-phpx )
+  phpixels> ;

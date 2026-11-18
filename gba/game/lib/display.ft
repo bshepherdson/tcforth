@@ -5,6 +5,12 @@ target definitions
 240 CONSTANT screen-width
 160 CONSTANT screen-height
 
+30  CONSTANT screen-width:tiles
+20  CONSTANT screen-height:tiles
+
+32 CONSTANT bg-width:tiles
+32 CONSTANT bg-height:tiles
+
 \ DISPCNT - H R/W ============================================================
 $04000000 CONSTANT io-dispcnt
 
@@ -69,6 +75,14 @@ $4000 +   dup CONSTANT vram+32k
 $4000 +   dup CONSTANT vram+48k
 $4000 +   dup CONSTANT vram+64k
 $4000 +       CONSTANT vram+80k
+
+
+\ Background maps ============================================================
+$0400 CONSTANT BGMAP_HFLIP
+$0800 CONSTANT BGMAP_VFLIP
+
+: hflipped ( map -- map' ) BGMAP_HFLIP or ;
+: vflipped ( map -- map' ) BGMAP_VFLIP or ;
 
 
 \ Palettes ===================================================================

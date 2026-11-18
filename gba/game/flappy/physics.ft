@@ -78,8 +78,8 @@ screen-height-phpx 6 rshift CONSTANT terminal-velocity
 \ Downward acceleration when gravity applies, let's use 9.81 pixels/s^2 and see
 \ how that feels. That's 2511.36 subpixels / s^2 = 41.856 subpixels / frame^2
 \ These are positive since +y is downward.
-20  CONSTANT flappy-g/fr
--30 CONSTANT flappy-fly/fr
+10  CONSTANT flappy-g/fr
+-16 CONSTANT flappy-fly/fr
 
 : flappy-accel ( flapping? -- ddy-phpx/fr^2 )
   IF flappy-fly/fr ELSE flappy-g/fr THEN ;
@@ -105,6 +105,8 @@ screen-height-phpx 6 rshift CONSTANT terminal-velocity
 \ Note that the sign of the drag is always reversed, i.e. it's pulling against
 \ the direction of motion. Also rshift is unsigned, so we work with the positive
 \ value and then negate.
+\ TODO: I might want to raise the drag factor sinze the acceleration is
+\ roughly halved? (From 20 and -30 to 10 and -16 right now.)
 : drag ( dy -- ddy-drag )
   dup   dup *   3 * 16 rshift   ( dy ddy-abs )
   swap 0 >= IF negate THEN ;

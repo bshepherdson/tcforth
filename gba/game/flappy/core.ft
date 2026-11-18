@@ -1,8 +1,9 @@
 \ Entry point for Flappy Bird.
 \ No COLD on a non-interactive system, we need to set up the entry point.
-host REQUIRE ../display.ft
+host REQUIRE ../lib/display.ft
 host REQUIRE ../lib/input.ft
 host REQUIRE ../lib/vblank.ft
+host REQUIRE levels.ft
 host REQUIRE physics.ft
 host REQUIRE tiles.ft
 target definitions
@@ -11,18 +12,6 @@ target definitions
 \ - The pipes are one background, since they slide together.
 \ - The background art is another, static for now, later a parallax scroll.
 \ - A single sprite for the player bird. Static for now, later animated.
-
-
-\ BG tiles
-0 CONSTANT BGTILE_TRANSPARENT
-
-1 CONSTANT BGTILE_PIPE_BLOCK
-BGTILE_PIPE_BLOCK 0 + CONSTANT BGTILE_PIPE_END_LEFT
-BGTILE_PIPE_BLOCK 1 + CONSTANT BGTILE_PIPE_END_MIDDLE
-BGTILE_PIPE_BLOCK 2 + CONSTANT BGTILE_PIPE_OPEN_LEFT
-BGTILE_PIPE_BLOCK 3 + CONSTANT BGTILE_PIPE_OPEN_MIDDLE
-BGTILE_PIPE_BLOCK 4 + CONSTANT BGTILE_PIPE_NECK_LEFT
-BGTILE_PIPE_BLOCK 5 + CONSTANT BGTILE_PIPE_NECK_MIDDLE
 
 
 0 CONSTANT CHAR_BIRD_GLIDE
@@ -70,54 +59,45 @@ BGTILE_PIPE_BLOCK 5 + CONSTANT BGTILE_PIPE_NECK_MIDDLE
 
 32 32 * CONSTANT units/tile-map
 
-: xy>offset ( tiles-x tiles-y -- offset ) 5 lshift   +   2* ;
-: at-xy     ( tiles-x tiles-y -- 'map   ) xy>offset tile-map + ;
-
-$0400 CONSTANT BGMAP_HFLIP
-$0800 CONSTANT BGMAP_VFLIP
-
-: hflipped ( map -- map' ) BGMAP_HFLIP or ;
-: vflipped ( map -- map' ) BGMAP_VFLIP or ;
-
-: init-tile-map ( -- )
-  tile-map units/tile-map BGTILE_TRANSPARENT fill16
-
-  \ Upper neck in rows 0 through 3.
-  4 0 DO
-    BGTILE_PIPE_NECK_LEFT   vflipped            12  i at-xy h!
-    BGTILE_PIPE_NECK_MIDDLE vflipped            13  i at-xy h!
-    BGTILE_PIPE_NECK_MIDDLE vflipped            14  i at-xy h!
-    BGTILE_PIPE_NECK_LEFT   vflipped hflipped   15  i at-xy h!
-  LOOP
-
-  \ Upper end on row 4.
-  BGTILE_PIPE_OPEN_LEFT     vflipped            12  4 at-xy h!
-  BGTILE_PIPE_OPEN_MIDDLE   vflipped            13  4 at-xy h!
-  BGTILE_PIPE_OPEN_MIDDLE   vflipped            14  4 at-xy h!
-  BGTILE_PIPE_OPEN_LEFT     vflipped hflipped   15  4 at-xy h!
-
-  BGTILE_PIPE_END_LEFT      vflipped            12  5 at-xy h!
-  BGTILE_PIPE_END_MIDDLE    vflipped            13  5 at-xy h!
-  BGTILE_PIPE_END_MIDDLE    vflipped            14  5 at-xy h!
-  BGTILE_PIPE_END_LEFT      vflipped hflipped   15  5 at-xy h!
-
-  \ Lower end on row 11
-  BGTILE_PIPE_END_LEFT                          12 11 at-xy h!
-  BGTILE_PIPE_END_MIDDLE                        13 11 at-xy h!
-  BGTILE_PIPE_END_MIDDLE                        14 11 at-xy h!
-  BGTILE_PIPE_END_LEFT               hflipped   15 11 at-xy h!
-
-  BGTILE_PIPE_OPEN_LEFT                         12 12 at-xy h!
-  BGTILE_PIPE_OPEN_MIDDLE                       13 12 at-xy h!
-  BGTILE_PIPE_OPEN_MIDDLE                       14 12 at-xy h!
-  BGTILE_PIPE_OPEN_LEFT              hflipped   15 12 at-xy h!
-
-  20 13 DO
-    BGTILE_PIPE_NECK_LEFT                       12  i at-xy h!
-    BGTILE_PIPE_NECK_MIDDLE                     13  i at-xy h!
-    BGTILE_PIPE_NECK_MIDDLE                     14  i at-xy h!
-    BGTILE_PIPE_NECK_LEFT            hflipped   15  i at-xy h!
-  LOOP ;
+\ : init-tile-map ( -- )
+\   tile-map units/tile-map BGTILE_TRANSPARENT fill16
+\
+\   \ Upper neck in rows 0 through 3.
+\   4 0 DO
+\     BGTILE_PIPE_NECK_LEFT   vflipped            12  i at-xy h!
+\     BGTILE_PIPE_NECK_MIDDLE vflipped            13  i at-xy h!
+\     BGTILE_PIPE_NECK_MIDDLE vflipped            14  i at-xy h!
+\     BGTILE_PIPE_NECK_LEFT   vflipped hflipped   15  i at-xy h!
+\   LOOP
+\
+\   \ Upper end on row 4.
+\   BGTILE_PIPE_OPEN_LEFT     vflipped            12  4 at-xy h!
+\   BGTILE_PIPE_OPEN_MIDDLE   vflipped            13  4 at-xy h!
+\   BGTILE_PIPE_OPEN_MIDDLE   vflipped            14  4 at-xy h!
+\   BGTILE_PIPE_OPEN_LEFT     vflipped hflipped   15  4 at-xy h!
+\
+\   BGTILE_PIPE_END_LEFT      vflipped            12  5 at-xy h!
+\   BGTILE_PIPE_END_MIDDLE    vflipped            13  5 at-xy h!
+\   BGTILE_PIPE_END_MIDDLE    vflipped            14  5 at-xy h!
+\   BGTILE_PIPE_END_LEFT      vflipped hflipped   15  5 at-xy h!
+\
+\   \ Lower end on row 11
+\   BGTILE_PIPE_END_LEFT                          12 11 at-xy h!
+\   BGTILE_PIPE_END_MIDDLE                        13 11 at-xy h!
+\   BGTILE_PIPE_END_MIDDLE                        14 11 at-xy h!
+\   BGTILE_PIPE_END_LEFT               hflipped   15 11 at-xy h!
+\
+\   BGTILE_PIPE_OPEN_LEFT                         12 12 at-xy h!
+\   BGTILE_PIPE_OPEN_MIDDLE                       13 12 at-xy h!
+\   BGTILE_PIPE_OPEN_MIDDLE                       14 12 at-xy h!
+\   BGTILE_PIPE_OPEN_LEFT              hflipped   15 12 at-xy h!
+\
+\   20 13 DO
+\     BGTILE_PIPE_NECK_LEFT                       12  i at-xy h!
+\     BGTILE_PIPE_NECK_MIDDLE                     13  i at-xy h!
+\     BGTILE_PIPE_NECK_MIDDLE                     14  i at-xy h!
+\     BGTILE_PIPE_NECK_LEFT            hflipped   15  i at-xy h!
+\   LOOP ;
 
 
 0 CONSTANT BIRD
@@ -175,21 +155,6 @@ $0800 CONSTANT BGMAP_VFLIP
   0 th-bgcnt h! ;
 
 
-VARIABLE pipe-scroll     \ The BG0 scroll offset in logical units.
-3 CONSTANT pipe-scroll>> \ Factor of 8 between the pipe-scroll and pixels.
-8 CONSTANT pipe-dx       \ Speed of the pipes in units per frame.
-
-
-$04000010 CONSTANT REGH_W_BG0_HOFS
-
-: scroll++ ( -- )
-  pipe-scroll @
-  pipe-dx +
-  dup pipe-scroll !
-  pipe-scroll>> rshift 255 and
-  REGH_W_BG0_HOFS h! ;
-
-
 \ Let's call it roughly 2 flaps per second. At 60 fps and with a 4-step
 \ animation that's 8 steps per second or roughly 8 frames each.
 VARIABLE flap-counter
@@ -214,23 +179,29 @@ VARIABLE flap-counter
 
 : game-start ( -- )
   boot
-  init-screen init-palettes init-tile-data init-tile-map
+  init-screen init-palettes init-tile-data init-pipes
   init-char-data init-objects
-  expose   0 pipe-scroll !
+  expose
   init-sim
   init-vblanks
   BEGIN \ Core frame loop!
     \ Wait for the VBlank window interrupt.
     await-vblank
+    \ START OF RENDERING WINDOW ==============================================
     \ Preamble: Generic per-frame stuff
     read-keypad
     \ Game logic: Actually doing games things
-    scroll++   \ Right-to-left slide of the map
-    \ hot/cold   \ Toggling the colour of the circle when A is pressed.
-    flap++
+    pipes-vblank \ Scrolls and renders pipes
+    flap++       \ Drives the flap animation.
 
     \ Sim a frame of physics, update y-coordinate.
     btn:A pressed? flappy-sim flappy-y!
+    \ END OF RENDERING WINDOW ================================================
+
+    \ The below logic runs between frames, computing things off the hot path
+    \ to be ready for the next frame.
+    \ NOTE: This logic must not touch VRAM or OAM, or the video registers.
+    pipes-tail \ Precomputes the next slice of background.
   AGAIN ;
 
 host T' game-start entry-point tcode!

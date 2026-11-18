@@ -203,6 +203,7 @@ vram+64k CONSTANT char-data \ Sprites character data
   >R filled-row R> th-tile ( u-row tile# )
   8 0 DO 2dup !   cell+ LOOP 2drop ;
 
+
 \ FIXME: These only work on 4bpp tiles, since they assume each `u-tile` is
 \ 32B long. It's tempting to make all of this very declarative and have the
 \ host code do all the bookkeeping, but there may be many more tiles in ROM
@@ -228,3 +229,9 @@ vram+64k CONSTANT char-data \ Sprites character data
 \ Returns the basic DISPCNT settings this library expects. In particular, it
 \ uses 1-dimensional big sprites.
 dispcnt-objs-1d? CONSTANT dispcnt0
+
+
+
+\ BGmaps =====================================================================
+: bgmap-xy>offset ( tiles-x tiles-y -- offset ) 5 lshift   +   2* ;
+: bgmap-at-xy     ( tiles-x tiles-y -- 'map   ) bgmap-xy>offset tile-map + ;

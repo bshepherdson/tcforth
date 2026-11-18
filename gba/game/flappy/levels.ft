@@ -1,0 +1,325 @@
+\ Level generation for Flappy
+
+\ Levels consist of pipes with variable widths and spacing, and height of
+\ the gap.
+\ Everything is in units of tiles since that's how they're drawn.
+
+\ Pipe widths can be measured by how many middle segments they have, 0 to 3.
+\ The horizontal distance between pipes varies from 2 tiles to 18.
+\ The vertical gap between pipes varies from 4 to 8.
+\ The location of the pipe gaps varies from 2 to 18, the full height of the
+\ screen except that the pipe heads are always 2 tiles tall.
+
+\ Rather than building a big table of these, they're instead computed with a
+\ fixed seed and a PRNG.
+
+REQUIRE ../lib/random.ft
+REQUIRE tiles.ft
+
+\ The background we're drawing into and scrolling is drawing a 240px = 30-tile
+\ wide view onto 256px = 32-tile wide scrollable region. Note that when the
+\ scroll offset is not divisible by 8 there are actually (parts of) 31 tiles
+\ visible on screen.
+\ Therefore it's natural to adjust, on every 8th frame, what gets drawn into
+\ the 1 invisible vertical slice based on this map.
+\ There's always a "next" pipe ready on deck, and when its last slice is drawn
+\ we roll the dice again and reload the pipe. Actually that can happen in two
+\ frames to avoid one frame work too hard.
+
+\ TODO: We should have the GBA codegen emit the sizes of what's been allocated
+\ into each of the memory regions. We don't want to run into bizarro Heisenbugs
+\ when we run out of IWRAM.
+
+\ Data model =================================================================
+\ Working with a straightforward picture of the data as the foundation and we
+\ can optimize later if necessary.
+\ There's lots of time between frames to do the bookkeeping in IWRAM; the
+\ bottleneck is updating VRAM during the frame.
+
+\ We have an array of pipes which are within the "horizon", in order from left
+\ to right. Its length varies since the distance between pipes controls how many
+\ are within the horizon. We can keep track of their pixel locations if we want,
+\ with a 32-bit space. But we also don't need to, since the pipes are always
+\ aligned to 8-pixel background tiles.
+
+8  CONSTANT min-gap  \ Min number of air tiles between the pipe ends
+2  CONSTANT min-edge \ Tiles at the top and bottom of the screen
+16 CONSTANT y-space  \ 160px = 20 tiles, minus the 4 tiles of min edges.
+
+BEGIN-STRUCTURE [pipe]
+  FIELD: pipe.x        \ Tiles from the start of the world to the left edge
+  FIELD: pipe.top-y    \ Tiles of pipe sticking down from the top edge (2+)
+  FIELD: pipe.middles  \ Width, given as the number of middle segments (0+)
+  FIELD: pipe.gap      \ Tiles of air space between top and bottom pipes
+END-STRUCTURE
+
+[pipe]
+host 16 <> [IF] ." Fix the hard-coded pipe shift in pipe-at!" ABORT [THEN]
+target
+
+\ Each pipe is at least 2 tiles wide and at least 2 tiles apart, so the min
+\ "period" is 4 tiles. The 256px scrollable region holds 32 tiles or 8 pipes
+\ maximum. We make space for 9 pipes so that we always have one more than can
+\ be on screen at once. When a pipe falls off the screen, we delete it, slide
+\ the existing pipes left, and generate a new 9th pipe at the end.
+
+9 CONSTANT #max-pipes
+VARIABLE #pipes       \ The current number of pipes in the region.
+
+CREATE pipe-info   #max-pipes [pipe] * allot
+
+: th-pipe ( ix -- 'pipe ) 4 lshift   pipe-info + ;
+
+: last-pipe ( -- 'pipe|0 )
+  #pipes @   dup IF 1- th-pipe THEN ;
+
+: new-pipe ( -- 'pipe )
+  #pipes @ th-pipe
+  1 #pipes +! ;
+
+: pipe-width ( 'pipe -- u-tiles ) pipe.middles @ 2 + ;
+
+: after-pipe ( 'pipe -- tile-x )
+  dup pipe.x @   swap pipe-width + ;
+
+
+
+\ X gap is between 2 and 17.
+: gen-x-gap ( -- u-tiles )
+  genrandom   15 and   2 + ;
+\ Generate a gap, with min-gap <= gap < 2*min-gap.
+: gen-pipe-gap ( -- u-tiles )
+  min-gap random   min-gap + ;
+
+\ 0 to 3.
+: gen-pipe-middles ( -- u-tiles )
+  genrandom 3 and ;
+
+\ Y-coordinate of the top of a pipe is always at least 2. It's uniform over
+\ the space left by the input gap.
+: gen-pipe-y ( u-gap -- tile-y )
+  y-space swap - random   2 + ;
+
+
+\ Looks at the last pipe currently in the array, and generates a new pipe
+\ to come after it. The spacing, vertical gap distance and position, and pipe
+\ width are all randomized. If #pipes is 0, the x coordinate of the first
+\ pipe is 20.
+
+: init-first-pipe ( -- )
+  new-pipe
+  20 over pipe.x !
+  4  over pipe.top-y !
+  2  over pipe.middles !
+  12 swap pipe.gap ! ;
+
+20 CONSTANT first-pipe-x
+: gen-pipe ( -- )
+  last-pipe new-pipe
+  \ Determine its x-coordinate based on the last pipe and a random gap.
+  swap dup IF ( 'new-pipe 'last-pipe )
+    after-pipe gen-x-gap +
+  ELSE
+    drop first-pipe-x
+  THEN ( 'pipe old-x )
+  over pipe.x ! ( 'pipe )
+
+  gen-pipe-gap       2dup swap pipe.gap !    ( 'pipe gap )
+  gen-pipe-y         over pipe.top-y !       ( 'pipe )
+  gen-pipe-middles   swap pipe.middles ! ;
+
+
+
+\ If the leftmost pipe is now offscreen, we can remove it.
+VARIABLE world-x-px   \ **Pixel** position of the left edge of the screen.
+
+: px>tiles ( u-pixels -- u-tiles ) 3 rshift ;
+
+: world-x ( -- tile-x ) world-x-px @   px>tiles ;
+
+: offscreen? ( 'pipe -- ? ) after-pipe   world-x U< ;
+
+: slide-pipes ( -- )
+  1 th-pipe 0 th-pipe   #pipes @ 1- [pipe] * move
+  -1 #pipes +! ;
+
+: maybe-slide-pipes ( -- )
+  0 th-pipe offscreen? IF
+    slide-pipes
+    gen-pipe
+  THEN ;
+
+
+\ Finds the pipe at the given (absolute) world coordinate.
+: pipe-at ( tile-x -- 'pipe | 0 )
+  #pipes @ 0 DO ( tile-x )
+    dup   i th-pipe pipe.x @   U< IF \ Pipe starts after this X; bail.
+      drop 0 UNLOOP EXIT THEN
+    dup   i th-pipe after-pipe U< IF \ Pipe ends after this X; we're in it!
+      drop i th-pipe UNLOOP EXIT THEN
+    \ Otherwise keep looking
+  LOOP drop 0 ;
+
+
+\ These hold the values (tile number, palette, and flip bits) for each kind
+\ of pipe segment. That allows reuse of the drawing routines.
+VARIABLE pipe-neck
+VARIABLE pipe-open
+VARIABLE pipe-end
+
+: upper-pipe ( -- vflip-bits ) BGMAP_VFLIP ;
+: lower-pipe ( -- vflip-bits ) 0 ;
+
+: left-edge ( vflip-bits -- )
+  BGTILE_PIPE_NECK_LEFT over or pipe-neck !
+  BGTILE_PIPE_OPEN_LEFT over or pipe-open !
+  BGTILE_PIPE_END_LEFT       or pipe-end  ! ;
+
+: middle ( vflip-bits -- )
+  BGTILE_PIPE_NECK_MIDDLE over or pipe-neck !
+  BGTILE_PIPE_OPEN_MIDDLE over or pipe-open !
+  BGTILE_PIPE_END_MIDDLE       or pipe-end  ! ;
+
+: right-edge ( vflip-bits -- )
+  BGTILE_PIPE_NECK_LEFT over or BGMAP_HFLIP or pipe-neck !
+  BGTILE_PIPE_OPEN_LEFT over or BGMAP_HFLIP or pipe-open !
+  BGTILE_PIPE_END_LEFT       or BGMAP_HFLIP or pipe-end  ! ;
+
+\ Drawing the pipes ==========================================================
+\ Draws a vertical slice of the VRAM for the pipes, at the given *absolute*
+\ X-coordinate. It goes into the next-slice buffer to be copied to VRAM later.
+\ The slots are BG tile-map entries, with the tile number and flip bits.
+
+\ 160 pixels high = 20 tiles
+CREATE next-slice   screen-height:tiles 2 * allot align
+
+: >slice ( y -- 'h )      2* next-slice + ;
+: slice@ ( y -- mapping ) >slice h@ ;
+: slice! ( mapping y -- ) >slice h! ;
+
+: <draw-pipe-upper> ( pipe -- )
+  pipe.top-y @
+  dup 1- ?dup IF
+    0 DO  ( top-y )
+      pipe-neck @ i slice!
+    LOOP
+  THEN ( top-y )
+  pipe-open @ over 1- slice!
+  pipe-end  @ swap    slice! ;
+
+: <draw-pipe-lower> ( pipe -- )
+  dup pipe.top-y @   swap pipe.gap @ + 1+ ( bottom-y )
+
+  pipe-end  @ over    slice!
+  pipe-open @ over 1+ slice! ( bottom-y )
+  screen-height:tiles   swap 2 + ( height neck-y )
+  \ TODO: Implement ?DO on the target. It's pretty useful.
+  2dup > IF
+    DO
+      pipe-neck @ i slice!
+    LOOP
+  ELSE 2drop THEN ;
+
+: draw-pipe-left-edge ( pipe -- )
+  upper-pipe left-edge    dup <draw-pipe-upper>
+  lower-pipe left-edge        <draw-pipe-lower> ;
+: draw-pipe-right-edge ( pipe -- )
+  upper-pipe right-edge   dup <draw-pipe-upper>
+  lower-pipe right-edge       <draw-pipe-lower> ;
+: draw-pipe-middle ( pipe -- )
+  upper-pipe middle       dup <draw-pipe-upper>
+  lower-pipe middle           <draw-pipe-lower> ;
+
+: draw-air ( -- )
+  screen-height:tiles 0 DO
+    BGTILE_TRANSPARENT i slice!
+  LOOP ;
+
+
+: left-edge?   ( wx-t pipe -- ? ) pipe.x @ = ;
+: right-edge?  ( wx-t pipe -- ? ) after-pipe 1- = ;
+
+\ Populates `next-slice` with a vertical slice of tiles found at `wx-t`, an
+\ absolute "world" x-coordinate expressed in tiles.
+: draw-pipe-at ( wx-t -- )
+  draw-air
+  dup pipe-at ( tile-x pipe )
+  dup 0= IF 2drop EXIT THEN \ Nothing else to draw.
+  2dup left-edge?  IF nip draw-pipe-left-edge  EXIT THEN
+  2dup right-edge? IF nip draw-pipe-right-edge EXIT THEN
+  \ Otherwise it's the middle, naturally.
+  nip draw-pipe-middle ;
+
+
+
+$04000010 CONSTANT REGH_W_BG0_HOFS
+
+: scrollx-p ( -- scrx-p ) world-x-px @ 255 and ;
+: scrollx-t ( -- scrx-t ) scrollx-p px>tiles ;
+
+: scroll-pipes ( -- )
+  world-x-px @ 255 and   REGH_W_BG0_HOFS h! ;
+
+: wx-t>bgx-t ( wx-t -- bgx-t )
+  world-x -   scrollx-t +   31 and ;
+
+\ Flips the slice already drawn into `next-slice` into the background map, at
+\ the right coordinates within the background of the input `wx-t`.
+: flip-slice ( wx-t -- )
+  wx-t>bgx-t
+  screen-height:tiles 0 DO ( bgx-t )
+    i slice@ over i ( bgx-t mapping bgx-t bgy-t )
+    bgmap-at-xy h!  ( bgx-t )
+  LOOP drop ;
+
+\ Intended for use at startup, or any time the entire screen needs its pipes
+\ redrawn. The world-x-px gives the "world" coordinate of the leftmost pixel on
+\ screen. However, since the screen shows a scrolled view of the world, the
+\ corresponding BG tile differs.
+\ - Call the screen x-coordinate sx_p in pixels.
+\ - scrx_p is the scroll offset in pixels.
+\ - It is added to sx_p: `(sx_p + scroll_x) & 255 = bgx_p`, the pixel
+\   offset in the background's coordinate space.
+\ - wx0_p is the value in `world-x-px`: the origin of what's on screen.
+\ - Dividing any these by 8 gives the offsets in tiles: wx0_t and bgx_t.
+\ - The vertical slice of tiles at wx_t is drawn by `wx_t draw-pipe-at`.
+\ - That goes in the BG map at `bgx_t = (scrx_t + wx_t - wx0_t) & 31`
+\   - It helps visualize this to remember that if `wx_t = wx0_t`, then this
+\     becomes `bgx_t = scrx_t` and as we advance rightward on screen the
+\     tiles advance through the background and wrap around, exactly like the
+\     GPU does.
+: draw-pipes-full-screen ( -- )
+  bg-width:tiles 0 DO
+    world-x i + draw-pipe-at \ Populates next-slice
+    world-x i + flip-slice \ Draw it at the given world coordinates.
+  LOOP ;
+
+
+: tile-boundary? ( -- ? ) world-x-px @ 7 and   0= ;
+
+\ At game start the first pipe is 20 tiles in, so it's always near the right
+\ edge. Otherwise we just generate the pipes one at a time.
+
+: init-pipes ( -- )
+  32791917 seed \ Made up this number.
+  0 #pipes !
+  init-first-pipe
+  BEGIN #pipes @ #max-pipes < WHILE gen-pipe REPEAT
+  0 world-x-px !
+  draw-pipes-full-screen ;
+
+
+: pipes-vblank ( -- )
+  scroll-pipes   \ Adjust scrolling
+  tile-boundary? IF \ Flip a vertical slice if on a round tile.
+    world-x 31 + flip-slice THEN ;
+
+\ - Advances the world-x-px by 1, sliding the pipes 1 pixel leftward.
+\ - Updates the model of the pipes currently in view, generating any new pipes.
+\ - When we scroll past a tile boundary, *precompute* the pipe tile mappings
+\   in `next-slice` to await flipping into VRAM next frame.
+\ - TODO: Collision detection at the newly computed position!
+: pipes-tail   ( -- )
+  1 world-x-px +!
+  maybe-slide-pipes
+  tile-boundary? IF world-x 31 + draw-pipe-at THEN ;

@@ -1,0 +1,24 @@
+\ Random number generator
+\ Simple linear congruence generator:
+\   X_n+1 = (a X_n + c) mod m
+\ Borrowing glibc's parameters: a = 1103515245, c = 12345, m = 2^31
+\ The seed goes in the previous-value slot.
+target definitions
+
+1103515245 CONSTANT prng-multiplier
+\ That's incredible, I've got the same increment on my luggage!
+12345      CONSTANT prng-increment
+$7fffffff  CONSTANT prng-modulus-mask
+
+VARIABLE previous-random
+
+: seed ( new-seed -- ) prng-modulus-mask and   previous-random ! ;
+
+\ Produces the next number in the series, 31 random bits.
+: genrandom ( -- u )
+  previous-random @   prng-multiplier *   prng-increment +
+  prng-modulus-mask and
+  dup previous-random ! ;
+
+\ Produces a random number between 0 and n-1.
+: random ( n -- u-random )  genrandom swap mod ;

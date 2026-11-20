@@ -1,0 +1,17 @@
+\ Helpers for keeping track of VRAM allocations, and for configuring
+\ backgrounds etc. accordingly.
+target definitions
+
+\ There are 96KB of VRAM available, divided into two disjoint regions:
+\ - The low 64KB are used for backgrounds.
+\ - The high 32KB are used for object tiles.
+\ In the tiled BG modes, each BG gets its tiles from a 16KB region, and its
+\ layout from a 32x32-tile (256x256-pixel) *map*.
+\ That map has 2B per tile, and 1024 tiles, for 2KB each.
+\ BGxCNT registers have 5 bits for this, so can choose any of the 2KB regions.
+
+\ and the high 32KB for objects. These regions never overlapp
+\ In the tiled BG modes, each BG gets its tiles from one of the first 4 16KB
+\ regions. 16KB can hold 512 tiles in 4bpp, or 256 tiles in 8bpp.
+
+\ Each 256x256-pixel = 32x32-tile *screen area* requires

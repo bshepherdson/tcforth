@@ -1,0 +1,42 @@
+\ Helper routines for rendering numbers in a specified BASE.
+\ This works sort of like the standard <# # #S #> scheme but not married
+\ to an interactive Forth system, the built-in emit/type words, or ASCII fonts.
+
+\ Even non-interactive systems have a USER BASE variable, so we can use it.
+\ NOTE: This currently works on single-cell unsigned numbers only.
+target definitions
+
+CREATE <picout-area> 64 chars allot align
+VARIABLE <picout>
+
+: <picout-top> ( -- u ) <picout-area> 64 + ;
+
+\ Converts raw "digit" values between 0 and base-1 into character codes
+\ suitable for the font in use.
+DEFER digit>char ( 0..base-1 -- ch )
+
+\ Standard helper that sets digit>char to use standard ASCII 0-9 and then
+\ A, B, C... as the character values.
+: ascii-digits ( u-digit -- ch )
+  dup 10 < IF
+    [ host '0' tliteral target ]
+  ELSE
+    10 - [ host 'A' tliteral target ]
+  THEN
+  + ;
+
+: <#   ( -- )    <picout-top> <picout> ! ;
+: HOLD ( ch -- ) <picout> @ 1-   dup <picout> !   c! ;
+
+\ Divides u1 by BASE. Converts the raw remainder to a character with digit>char
+\ and then HOLDs it. Returns the quotient, i.e. the number still to render.
+: #    ( u1 -- u2 )
+  0 base @ um/mod ( r q )
+  swap digit>char HOLD ;
+
+: #S ( u1 -- u2 )
+  dup 0= IF digit>char HOLD EXIT THEN \ Special case for 0.
+  BEGIN dup WHILE # REPEAT ;
+
+: #> ( u -- c-addr u )
+  drop   <picout> @   <picout-top> over - ;

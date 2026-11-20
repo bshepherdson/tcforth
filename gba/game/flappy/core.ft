@@ -1,7 +1,10 @@
 \ Entry point for Flappy Bird.
 \ No COLD on a non-interactive system, we need to set up the entry point.
 host REQUIRE ../lib/display.ft
+host REQUIRE ../lib/font.ft
 host REQUIRE ../lib/input.ft
+host REQUIRE ../lib/numbers.ft
+host REQUIRE ../lib/text.ft
 host REQUIRE ../lib/vblank.ft
 host REQUIRE levels.ft
 host REQUIRE physics.ft
@@ -38,21 +41,26 @@ target definitions
   bird-tiles-flap3   3 flap-index>sprite   move-chars ;
 
 
+0 CONSTANT bgpal-pipes
 1 CONSTANT objpal-bird
+2 CONSTANT bgpal-text
 
 1 CONSTANT objcol-bird-brt
 2 CONSTANT objcol-bird-dull
 3 CONSTANT objcol-bird-eye
 
 
+
 : init-palettes ( -- )
   \ Background/transparent is medium grey.
-  %010000100001000   CIX_TRANSPARENT th-bgcol1 h!
-  %000000101100000   CIX_DARK_GREEN  th-bgcol1 h!
-  %000001111100000   CIX_GREEN       th-bgcol1 h!
-  %001101111100110   CIX_LIGHT_GREEN th-bgcol1 h!
+  %010000100001000   CIX_TRANSPARENT bgpal-pipes th-bgcol2 h!
+  %000000101100000   CIX_DARK_GREEN  bgpal-pipes th-bgcol2 h!
+  %000001111100000   CIX_GREEN       bgpal-pipes th-bgcol2 h!
+  %001101111100110   CIX_LIGHT_GREEN bgpal-pipes th-bgcol2 h!
 
-  \ Sprites are using two palettes, "hot" and "cold".
+  \ Text colour is always 1 for now.
+  %000000000011111   1               bgpal-text  th-bgcol2 h!
+
   %000001110011100   objcol-bird-brt   objpal-bird   th-objcol2 h!
   %000001100011000   objcol-bird-dull  objpal-bird   th-objcol2 h!
   %000000000011100   objcol-bird-eye   objpal-bird   th-objcol2 h! ;
@@ -131,16 +139,16 @@ target definitions
 \ 18             |xx|
 \ 19             |xx|
 
-\ XXX: START HERE: VBlank, scrolling BG, sprite and input are working nicely.
-\ Next steps:
-\ - Add the bird sprites
+vram+16k      CONSTANT bgmap-pipes
+vram+16k 2k + CONSTANT bgmap-text
 
-\ 32x32 tiles, 4bpp tiles, always using palette 0.
+\ 32x32 tiles, 4bpp tiles, always using palette 0 for the background.
 : init-screen ( -- )
   \ Setting up BG0: mode 0 (tiled, 32x32t)
   0 bg-mode                    \ BG mode 0
   dispcnt-force-blank or       \ Force blank for now
-  0 th-bg? or                  \ BG0 on
+  0 th-bg? or                  \ BG0 on - pipes
+  1 th-bg? or                  \ BG1 on - text
   dispcnt-obj? or              \ OBJ on
   dispcnt0 or                  \ Include defaults from tile lib (1-D sprites)
   io-dispcnt h!
@@ -148,12 +156,48 @@ target definitions
   0 io-dispstat h!
 
   \ BG0CNT
-  0 bgcnt-priority             \ Top priority
+  2 bgcnt-priority             \ Mid priority
   vram bgcnt-tile-base or      \ Tile data at the top of VRAM.
-  vram+16k bgcnt-tilemap or    \ Tilemap after them
+  bgmap-pipes bgcnt-tilemap or \ Tilemap after them
   bgcnt-size-text-256x256 or   \ Basic size
-  0 th-bgcnt h! ;
+  0 th-bgcnt h!
 
+  \ BG1CNT
+  1 bgcnt-priority             \ High priority - draw above BG0 pipes.
+  vram bgcnt-tile-base or      \ Tile data at the top of VRAM.
+  bgmap-text bgcnt-tilemap or  \ Tilemap after them
+  bgcnt-size-text-256x256 or   \ Basic size
+  1 th-bgcnt h! ;
+
+
+\ We can actually leave the low 32 tiles for pipes etc. and put the mini-ASCII
+\ font at tile 32, which makes `charmap` an identity function. But that's
+\ leaving a test on the table, so let's use it properly!
+\ With 512 tiles in the region, let's put it at 128 or something.
+128 CONSTANT font-tile#
+: flappy-charmap ( ascii-ch -- glyph# )
+  32 - font-tile# + ;
+
+CREATE top-text   [text] allot
+
+
+: init-text ( -- )
+  ['] ascii-digits IS digit>char
+  ['] flappy-charmap IS charmap
+  bgpal-text TO text-palette
+
+  bgmap-text 12 + top-text text.origin !
+  12 10 top-text text-bounds!
+  0  0  top-text text-at-xy
+
+  \ Copy the font from ROM into VRAM, by mapping its 0th character to a tile#
+  mini-ascii   font-char0 charmap   move-tiles
+
+  10 base !
+  12345 <# #S #> top-text l2-type ;
+
+\ Both backgrounds are using the low 16K for tiles. The pipes map is at
+\ vram+16k; the text map a vram+18k.
 
 \ Let's call it roughly 2 flaps per second. At 60 fps and with a 4-step
 \ animation that's 8 steps per second or roughly 8 frames each.
@@ -180,7 +224,7 @@ VARIABLE flap-counter
 : game-start ( -- )
   boot
   init-screen init-palettes init-tile-data init-pipes
-  init-char-data init-objects
+  init-text init-char-data init-objects
   expose
   init-sim
   init-vblanks

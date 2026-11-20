@@ -76,6 +76,8 @@ $4000 +   dup CONSTANT vram+48k
 $4000 +   dup CONSTANT vram+64k
 $4000 +       CONSTANT vram+80k
 
+$800 CONSTANT 2k
+
 
 \ Background maps ============================================================
 $0400 CONSTANT BGMAP_HFLIP

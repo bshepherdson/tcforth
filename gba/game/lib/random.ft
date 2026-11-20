@@ -14,11 +14,12 @@ VARIABLE previous-random
 
 : seed ( new-seed -- ) prng-modulus-mask and   previous-random ! ;
 
-\ Produces the next number in the series, 31 random bits.
+\ Produces the next number in the series, 15 random bits.
 : genrandom ( -- u )
   previous-random @   prng-multiplier *   prng-increment +
   prng-modulus-mask and
-  dup previous-random ! ;
+  dup previous-random !
+  16 rshift ;
 
 \ Produces a random number between 0 and n-1.
 : random ( n -- u-random )  genrandom swap mod ;

@@ -1,0 +1,119 @@
+\ General tools for text and fonts.
+
+target definitions
+
+\ Must be configured by the game.
+DEFER charmap   \ XT ( ascii-ch -- glyph# ) maps ASCII characters to glyphs.
+
+0 VALUE text-palette
+
+
+\ Internally set during init.
+0 VALUE <glyph0>
+
+\ TODO: Fonts could be packed into 1bpp masks (8B per glyph) instead of as
+\ raw tiles as this does currently.
+
+\ There's a few layers of logic in this library.
+\ - Layer 0 - raw glyph rendering: given the glyph number and location
+\   in VRAM, render that glyph at that location.
+\   - This differs depending on the background mode in use, naturally.
+\ - Layer 1 - encoding string chars into glyph numbers
+\ - Layer 2 - text windows and a notional cursor
+\ - Layer 3 - smarter windows (e.g. scrolling, word-wrapping, animation)
+
+\ We begin with a naive version that loads the entire font into VRAM all the
+\ time. That's only practical when there's lots of free BG tiles, but that's
+\ fine for our early games.
+
+: l0-putc ( glyph# 'bgmap -- )
+  >R <glyph0> +   text-palette 12 lshift or   R> h! ;
+
+: l1-putc ( ch 'bgmap -- )
+  >R charmap R> l0-putc ;
+
+\ Layer 2: Cursors and windows ===============================================
+\ Note: No scrolling! When the cursor reaches the bottom-right of the box, it
+\ returns to the top-left and begins to overwrite the previous text.
+BEGIN-STRUCTURE [text] \ Represents a place that text can be written to.
+  FIELD:  text.origin  \ BG map address of the top-left corner.
+  CFIELD: text.cx      \ Cursor holds the *next* character's location.
+  CFIELD: text.cy
+  CFIELD: text.width
+  CFIELD: text.height
+END-STRUCTURE
+
+32 2 * CONSTANT /bgmap-row
+
+: text-bounds! ( w h text -- )
+  tuck text.height c!   text.width c! ;
+
+: text-at-xy ( x y text -- )
+  tuck text.cy c!   text.cx c! ;
+
+: text>target ( text -- 'bgmap )
+  dup  text.cy c@ /bgmap-row *
+  over text.cx c@ 2* +         ( text offset )
+  swap text.origin @ + ;
+
+
+\ Writes `ch` at the current position in the text window, and advances its
+\ cursor. This does naive wrapping, since it runs a character at a time.
+: <l2-cx++> ( text -- cx' )
+  text.cx dup c@   1+    tuck swap c! ;
+
+: <l2-wrap> ( text -- )
+  dup >R
+  dup text.cy c@ 1+
+  swap text.height c@   mod   ( cy'   R: text )
+  R@ text.cy c!
+  0 R> text.cx c! ;
+
+
+: <l2-step> ( text -- )
+  dup <l2-cx++> ( text cx' )
+  over text.width c@ >= IF <l2-wrap> ELSE drop THEN ;
+
+: l2-emit ( ch text -- )
+  tuck text>target l1-putc ( text )
+  <l2-step> ;
+
+: l2-type ( c-addr u text -- )
+  swap   dup 0= IF drop 2drop EXIT THEN
+  0 DO ( c-addr text )
+    over i + c@   over l2-emit
+  LOOP 2drop ;
+
+
+\ FILL and WIPE ==============================================================
+: <l2-fill-row> ( ch text -- )
+  dup text>target
+  swap text.width c@ ( ch target w )
+  bounds DO ( ch ) dup i l1-putc LOOP drop ;
+
+\ Fills the entire region printable by `text` with the specific character.
+\ Leaves the cursor at the origin.
+: l2-fill ( ch text -- )
+  0 over text.cx c!
+  dup text.height c@ 0 DO ( ch text )
+    i over text.cy c!
+    2dup <l2-fill-row>
+  LOOP
+  nip 0 0 text-at-xy ;
+
+\ Fills the entire region printable by `text` with ASCII spaces.
+\ Use `l2-fill` if that's the wrong thing for your font.
+\ Leaves the cursor in the top-left.
+: l2-erase ( text -- ) bl swap l2-fill ;
+
+: l2-space  ( text -- ) bl swap l2-emit ;
+: l2-spaces ( u text -- )
+  over 0= IF 2drop EXIT THEN
+  swap 0 DO ( text )
+    dup l2-space
+  LOOP drop ;
+
+: l2-cr ( text -- )
+  dup text.cy c@ 1+   over text.width c@ mod  ( text cy' )
+  over text.cy c! ( text )
+  0 swap text.cx c! ;

@@ -26,6 +26,10 @@ rom-application! \ No dictionary (+ names indirected); data indirect.
 host REQUIRE ../arm/config.ft
 headless!
 
+\ Thumb CREATEd words keep their PFA slot at xt+$c; see ,dovar in model.ft.
+\ >BODY (and so DEFER! and IS) depends on this.
+$c TO (/codeword)
+
 \ TODO: Probably support multitasking in GBA? But for now it's extra setup
 \ complexity we can avoid.
 false TO multitasking?

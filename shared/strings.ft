@@ -1,6 +1,8 @@
 \ String handling, S" in interp and compile states, and ."
 target definitions
 
+target : BOUNDS ( addr u -- addr+u addr ) over + swap ;
+
 target :F CHAR   ( "<spaces>name" -- char ) parse-name drop c@ ;
   host acts: char ;
 target :F [CHAR] ( "<spaces>name" --    X: -- char )

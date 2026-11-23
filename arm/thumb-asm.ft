@@ -488,12 +488,6 @@ $8 <thumb:alu-rr> thumb:tst,
   ~~h
   1 ABORT" Unrecognized branch type" ;
 
-\ 4d00
-\ 0100 1101 0000 0000
-\ 01001 ddd iiiiiiii   Format 6, LDR PC
-\ XXX: START HERE: Keep debugging this unexpected `resolve` aimed at a LDR PC
-\ opcode. Something is busted in the literal pool handling, I suppose?
-
 
 : thumb ( -- )
   thumb-mode? ON

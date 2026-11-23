@@ -45,7 +45,7 @@
 \ Alternatively, could use I or J as RSP empty-descending, and STD/STI?
 \ Then RSP pushes and pops are 1 word, 2 cycles.
 
-REQUIRE ../host/compiler/inlining.ft
+REQUIRE ../../host/compiler/inlining.ft
 
 \ Arithmetic =================================================================
 :I +        pop peek add, ;I
@@ -178,9 +178,6 @@ REQUIRE ../host/compiler/inlining.ft
 \ to get a mirror. The default mirror>compile calls TCOMPILE, with the t-xt,
 \ which is exactly what we want!
 
-\ XXX: START HERE: TCOMPILE, is already part of the model, so it can do the
-\ right thing.
-
 : CODE-BARE     ( "name" -- )
   (TCREATE)
   ." CODE " 'mirror @   dup mirror>mirror-nt @ id. ." at " mirror>txt @ hex. cr ;
@@ -208,6 +205,7 @@ REQUIRE ../host/compiler/inlining.ft
 \ without a terminal; that should become a more-specific config flag.
 
 TVARIABLE var_handler
+TVARIABLE var_up
 
 \ NOTE: Skipping a pile of words like , and STATE here that are only needed
 \ for a target-side Forth.

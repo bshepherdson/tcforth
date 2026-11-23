@@ -26,10 +26,6 @@ HOST DEFINITIONS
 \ First line of code, the entry point. It'll be a jump to COLD eventually.
 $8000 # pc set, \ Forcing a two-word jump. The target will be adjusted later.
 
-\ XXX: START HERE: The basic buffering is figured out, I think, but it needs
-\ hooks at the start of a nonprimitive `:` and `:noname`, at the end `;`, and
-\ as part of the `DOES>` machinery.
-
 \ TODO: An alternative compilation scheme can make CREATEd words more efficient.
 \ They can be compiled as pushing a literal and then jumping straight to the
 \ DOES> code.

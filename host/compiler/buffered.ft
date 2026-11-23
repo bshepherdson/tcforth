@@ -69,10 +69,12 @@ begin-structure [bufnode]
   FIELD: bufnode>assemble  \ ( bufnode -- ) that assembles the necessary code
 end-structure
 
-\ Compiles the entire sequence of nodes until the node>next is 0.
+
+\ Compiles a single node but calling its assemble xt.
 : drain-node ( bufnode -- )
   dup bufnode>assemble @ execute ;
 
+\ Printing support for nodes, for debugging the compiler.
 CREATE node-printers 16 cells allot
 
 : PRINTER  ( type -- 'xt ) cells node-printers + ;
@@ -85,6 +87,7 @@ CREATE node-printers 16 cells allot
   printer @ execute    cr ;
 
 
+\ Compiles the entire sequence of nodes until the node>next is 0.
 : drain-nodes ( bufnode -- )
   ." =========================================" cr
   ." Draining node " dup hex. ." at: " code-space @ hex. cr
@@ -293,7 +296,7 @@ abs-stacked class   end-class return-stacked
 \ reified, instead getting used directly as immediate operands. If a literal has
 \ to go in a literal pool, that becomes its canonical location.
 object class
-  cell% field canonical   \ Canonincal location
+  cell% field canonical   \ Canonical location
   cell% field aliases     \ A linked list of aliased locations
 end-class value-descriptor
 
@@ -322,8 +325,9 @@ object class
     0 hw-offset !
   ;m overrides construct
 
-  \ Gets the *pointer* to the value descriptor at the given depth a value at the given depth on this stack. The depth is relative to the
-  \ current notional stack pointer, not the hardware offset.
+  \ Gets the *pointer* to the value descriptor at the given depth on this stack.
+  \ The depth is relative to the current notional stack pointer, not the
+  \ hardware offset.
   :m at ( depth stack -- 'value-descriptor )
     cells stack @ + ;m
 

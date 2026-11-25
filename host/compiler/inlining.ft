@@ -3,6 +3,8 @@
 \ buffer it as an "inlined" node, which will run the following assembler code
 \ directly when drained.
 
+host definitions
+
 1 CONSTANT buftype-inliner
 
 :noname ( inliner -- )
@@ -36,3 +38,489 @@ DEFER inline-preamble ( -- )
   'mirror @ mirror>compile !
   -1 'mirror @ mirror>txt !   \ Signals that this word has no target XT!
 ; IMMEDIATE
+
+
+
+\ Custom compilation state ===================================================
+REQUIRE buffered.ft
+
+\ Defines a new primitive word with custom compilation semantics as defined
+\ here. The following user code runs on the host when the metacompiler tries
+\ to compile the given word.
+
+\ XXX: START HERE: Refactor the `comp+` and other globals to be based on the
+\ compilation state. Probably still as global words rather than being passed in
+\ since there's only one thing being compiled at a time. Literals etc. move
+\ from always pushing nodes to bookkeeping in the compilation state. Target
+\ code moves from naive `:I` and `CODE` declarations to a mix of bookkeeping and
+\ emitting nodes.
+\ WARN: Note a vital property of the output nodes necessary to support inlining:
+\ if we want the nodes to be reusable and inlined in multiple places, they need
+\ to be generic and not "bake in" any call-site-specific details like an
+\ absolute jump address, which register something is found in, or otherwise.
+
+\ Hmmm I note that after inlining we might find that the chain can be further
+\ simplified and tidied up... So perhaps the flow is instead that we push nodes
+\ as we do now, more or less 1-1 with the code being compiled. Then a succession
+\ of rewriting steps follows, in which e.g. literal nodes drop themselves in
+\ favour of adjusting the bookkeeping and being handled downstream?
+\ The bookkeeping state would include a pointer back to the origin so that the
+\ value could be compiled directly, if necessary at e.g. a control point?
+
+\ Definitely this still needs thinking about. I really need to get this
+\ sketched out in a working, end-to-end way for some target.
+
+\ Well, it doesn't need to be optimal out of the gate, so it's okay to have
+\ possibly duplicated code for a value like a literal.
+\ I think the operations are:
+
+\ In order to compile a word like @ we need to know the input value with its set
+\ of locations. That might be an opaque stack value, a register, a literal.
+\ Locations can also compile code to move themselves into other locations.
+
+\ Let's analyze compiling this modest nonprimitive from the Z-machine:
+\   : attr-mask   ( attr -- b-mask )    $80 swap 7 and rshift ;
+\ Remembering that we want the initial compilation pass to produce a fully
+\ abstract set of nodes and state, with only the constraints and nothing
+\ resolved. That's what enables inlining, so that the abstracted nonprimitive
+\ code can slot into several concrete call sites, possibly with different
+\ registers etc. being used.
+
+\ - $80 creates a literal node, pushing a new abstract value.
+\ - SWAP needs two nodes on the abstract stack, so one is synthesized.
+\   - They are swapped at the bookkeeping level, but no code is generated.
+\ - 7 is another literal node, so now the abstract stack is ( $80 attr 7 )
+\ - AND consumes two values, pushing a new one.
+\   - Since that's not an addressing mode, and one input is opaque, it must
+\     become real compiled code.
+\   - It can operate on stacked values, or registers, or whatever, so no
+\     new constraints are added to the inputs.
+\ - RSHIFT consumes two values and pushes a result as well.
+\   - Its inputs can be any operand and its output likewise.
+\ - There's no return in the abstract! We don't need to constrain the outputs
+\   back onto the stack yet.
+
+
+\ Then if we come to reify this into a compiled form:
+\ - All the inputs and outputs are constrained to be found in exactly their
+\   correct stack locations.
+\ - We must walk the graph of constrained locations looking for disjoint sets.
+\ - On finding one, e.g. the input to @ must be in a register, we generate a
+\   new node right before the downstream node(?) that allocates a register and
+\   generates code to `SET X, POP` accordingly.
+\ - The now fully-reified location can be turned into an assembler operand...
+\ - And used as the RHS of the @.
+
+\ For the `attr-mask` above, the optimal code for a freestanding word is:
+\   ( attr ret-addr )    Remember that we just arrived via JSR!
+\   SET A, pop
+\   SET B, pop
+\   AND B, #7
+\   SET push, #$80
+\   LSR peek, B
+\   SET PC, A
+
+
+\ On unifying constraints and locations:
+\ - Across control points, things get tricky!
+\   - It's theoretically possible to be more clever about this, but for now the
+\     naive case of forcing everything into canonical, stacked form is fine.
+\ - Any code generated to shuffle inputs into registers etc. must be done
+\   TOS downward.
+\ - Similarly, any code generated to shuffle outputs into the stack must be done
+\   in reverse, ending with TOS.
+
+
+\ To take one basic case, what does `SWAP` look like?
+\ - The abstract form only shuffles the two values on the abstract stack!
+\ - But to compile that, we need to solve the cycle-containing graph.
+\ - We need a sense of "liveness", whether it's safe to overwrite a location.
+\ - Both stacked inputs start out being live, naturally.
+\ - The output unification says:
+\   - I want to write old-TOS to slot 1
+\   - But slot 1 is occupied by a value right now.
+\   - That value (old-NOS) wants to go in slot 0.
+\   - Slot 0 is occupied by a value right now.
+\   - That value is old-TOS, which completes a cycle.
+\   - (I think this just needs to be a special case when a cycle is formed?)
+\ - We choose (one of) the cheapest values to access (old-TOS) and allocate
+\   a temporary home for it (a register).
+\   - Generate a node that moves it to that temp slot.
+\ - Now after that move, we have:
+\   - SP=1 (i.e. one value popped)
+\   - Slot 0 contains dead old-TOS
+\   - Slot 1 contains live old-NOS
+\   - A contains live old-TOS
+\ - Output unification says:
+\   - We want slot 1 to contain old-TOS, but slot 1 is alive (contains old-NOS)
+\   - We want slot 0 to contain old-NOS. It's dead, so let's make the move.
+\   - But slots below SP are inaccessible!
+\ - So we generate another new node to move old-NOS out of the way.
+\ - Now:
+\   - SP=2 (i.e. two values popped)
+\   - Slot 0 contains dead old-TOS
+\   - Slot 1 contains dead old-NOS
+\   - A contains live old-TOS
+\   - B contains live old-NOS
+\ - Output unification says:
+\   - We want slot 1 to contain old-TOS.
+\   - Slot 1 is free and accessible; old-TOS is in A.
+\   - Generate code to push that.
+\ - Now:
+\   - SP=1
+\   - Slot 0 contains dead old-TOS
+\   - Slot 1 contains live old-TOS
+\   - B contains live old-NOS
+\   - A contains dead old-TOS
+\ - Output unification says:
+\   - We want slot 0 to contain old-NOS.
+\   - Slot 0 is free and accessible; old-NOS is in B.
+\   - Generate code to push B.
+
+\ That hopefully is the most tangled it's going to get in terms of unifying?
+\ Many of the unification cases are "this value can be in any LHS operand" and
+\ "this value wants to be in the topmost accessible stack slot", which unify
+\ on "this value gets directly pushed".
+
+\ I'm sure there are some more janky cases?
+
+
+\ One obvious opportunity for optimizing is across IF blocks.
+\ Something like:
+\   : zobject ( obj# -- object ) ?dup IF 1- /object *   obj1 + THEN ;
+\ If TOS is 0, we skip over it completely.
+\ If TOS is nonzero, we run the inner code.
+\ Since the two branches end with compatible live sets and abstract stacks
+\ (a single live value atop the stack) they can be unified.
+
+\ But I'm still thinking about optimizing across control points! That really
+\ is not an MVP feature.
+
+
+\ One new thought: is a linear sequence of abstract operations the right way
+\ to think about things? Forth works by shuffling, synthesizing, consuming and
+\ combining stack values. So the real foundation is a graph connecting
+\ (1) input data, (2) synthesized values, (3) points of consumption, and
+\ (4) output values.
+\ On each platform, the places that values can live, and what places are
+\ acceptable to which instructions can be very fiddly and specific. Solving
+\ that graph is the ultimate form of what we're trying to do here. So I think
+\ if we turn the compilation process into an exercise in building up that graph
+\ as abstract nodes we can make it the most optimizable.
+\ Don't forget, though, that there is also a control flow graph... so each
+\ "phrase" of straight-line Forth turns into a data flow graph. In the worst
+\ case (and MVP) we can make each phrase begin and end with fully stacked,
+\ canonical data. That's no worse than what we're paying for right now!
+\ In the long run, the control flow structures have a fixed stack effect and we
+\ can unify across it, allowing values to stay in registers throughout a loop,
+\ or on both sides of an IF ELSE THEN.
+
+\ Each node of the data flow graph creates 0 or more output values, whose
+\ liveness begins at that node and ends at the lattermost consuming node.
+\ If a value is `DUP`'d or otherwise goes several places, it will have more
+\ than one edge coming out. If a value is nominally created, but then `DROP`ed
+\ then it can be disregarded.
+\ There are also certain instructions that destroy certain values, such as
+\ condition flags or the DCPU's `EX` register. Those need to be tracked as
+\ pseudo-outputs so that conflicts with something that wants to _read_ that
+\ location would properly conflict with it. That solves the case of how to
+\ optimize things like `beq` on ARM, where we don't need a Forth flag but rather
+\ some control flow flags to be set properly. Then an instruction which doesn't
+\ touch that flag is generated, and we can be sure that's fine.
+
+\ The logical stack keeps track of which values (= output "pads" on a node)
+\ they contain. Stack shuffling words don't really get reified... but what
+\ happens on a duplicated value? We need a kind of reference counting, where
+\ the value can't be destroyed until it has no live copies left. From a data
+\ flow graph POV, this is simply multiple edges connecting an origin to several
+\ consumers.
+
+\ When we go to linearize the graph into a compiled sequence, we can try
+\ different ways to organize the graph based on speculative allocations to
+\ registers, etc. We don't need to "know" which arrangement is most optimal if
+\ we can keep track of what each location (e.g. a register) will contain, and
+\ when those values are next destroyed. Then a linearized ordering where a
+\ reused value lands in a register once, is used three times by different ops,
+\ the last of which happens to consume it, then that one will Just Happen to
+\ win the optimization bake-off because other paths that require more shuffling
+\ are larger/slower.
+
+\ I think that sort of exploratory optimization is the best way to go when we
+\ are not concerned about host-side performance running on a huge modern laptop
+\ but are very concerned about target-side performance (size, speed or both).
+
+\ So I think the graph actually contains two kinds of nodes: operations and
+\ values. These are initially abstracted values and not allocated anywhere in
+\ particular (usually; flags and `EX` are constrained). The allocation of values
+\ into registers and stack/temp slots is part of the later linearizing pass.
+
+\ "Values" can be literals, opaque cells, etc. but they can also be abstracted
+\ operations on other values, if those operations can be inlined into other,
+\ downstream instructions at least some of the time. But which way do those ops
+\ find their way into the graph? I think they are constructed as compound values
+\ first, and if some instruction with a less flexible addressing mode needs them
+\ adjusted somehow, that instruction can push additional nodes into the graph.
+\ Consider an ARM read that can pre-index the base register by a literal or a
+\ register, but there are constraints like a size limit. If the literal fits,
+\ it prepends a node that ensures the arbitrary input value lands in a register,
+\ and then it's ready to be linearized. If the literal doesn't work for the
+\ pre-index, then it prepends a node that explicitly computes the address and
+\ leaves it in a register.
+\ Then the linearization pass doesn't need to understand those kinds of deps
+\ on inputs; they are reified into the graph at construction time.
+
+
+
+\ Locations, values and logical stacks =======================================
+\ Values are one of: opaque, literals, or target-specific *expressions*, which
+\ correspond more or less to the addressing modes supported by that target.
+\ E.g. if a target was an addressing mode that reads or writes at a register
+\ plus/minus a literal, there should be an `opaque + literal` expression.
+\ If it has a `reg+reg` indexing mode, it would have an `opaque + opaque`
+\ expression. If such an expression becomes the input to a node that doesn't
+\ support such an addressing mode, such as further addition or storing that
+\ sum itself into memory, that node will prepend a new node that knows how to
+\ turn the expression into an input that it can support, such as a plain opaque
+\ value.
+
+\ Note that with these abstracted values, there's nothing about locations! This
+\ first pass and the graph it's building are about data flow and is neither
+\ linear nor strictly allocated. This data flow graph is inlinable.
+
+\ When we come to actually compile such a graph into real code, then we need
+\ to resolve the graph into a linear ordering of operations, and part of that
+\ process is the bookkeeping of what values are alive in what registers, since
+\ that determines which linearizations are legal.
+
+REQUIRE objects.fs \ The Gforth library
+
+
+\ Directed graphs ============================================================
+\ This is a representation of a directed graph where each node has arbitrary
+\ in- and out-degree, and all edges are doubly-linked. That's memory-expensive
+\ but makes localized edits straightforward.
+
+object class
+  cell% inst-var port0
+  cell% inst-var <#ports>
+
+  :m #ports ( gp -- #ports ) <#ports> @ ;m
+
+  :m >slot ( target gp -- *pair|0 )
+    port0 BEGIN ( target *pair )
+      tuck @ ( *pair target pair )
+      @      ( *pair target other )
+      over = IF ( *pair target ) \ Found it, so bail!
+        drop EXITM THEN
+      swap @    ( target next-*pair )
+    dup @ 0= UNTIL ( target *0 )
+    2drop 0 ;m
+
+  :m link   ( other gp -- )
+    dup this >slot IF ( other ) drop EXITM THEN \ Already exists, so bail.
+    1 <#ports> +!
+    port0 @ ( other next-pair )
+    2 cells ALLOCATE THROW
+    dup port0 !   2! ( )
+  ;m
+
+  \ Finds an existing `target` link and stores `replacement` there instead.
+  :m relink ( replacement target gp -- )
+    this >slot ( replacement *pair|0 )
+    dup 0= ABORT" Cannot relink port that is not present"
+    @ cell+ !  ( )
+  ;m
+
+  :m unlink ( target gp -- )
+    this >slot ( *pair|0 )
+    ?dup IF
+      dup @ @ ( *pair next-pair )
+      swap !  ( )
+    THEN ;m
+end-class graph-ports
+
+
+\ Values =====================================================================
+\ Abstract value descriptors. Each of these represents an abstract value on the
+\ stacks during execution. They don't even need to be cell-sized, especially on
+\ targets like a 6502 where most instructions actually work on bytes rather than
+\ 16-bit cells, and we want to keep track of where both halves of a cell are.
+interface
+  inst-value consumers  \ A graph-ports object holding all the consuming nodes.
+
+  m: ( node -- ) graph-ports heap-new [to-inst] consumers ;m
+  overrides construct
+
+  selector value? ( node -- ? ) \ True for a value node, false for an operation.
+end-interface data-node
+
+object class
+  :m literal? false ;m
+
+  data-node implementation
+  m: true ;m overrides value?
+end-class value-descriptor
+
+\ Literals have their value, of course.
+value-descriptor class
+  cell% field the-value
+  m: true ;m overrides literal?
+end-class litvalue
+
+\ Opaque values are simply stubs.
+value-descriptor class
+end-class opaque-value
+
+
+\ Targets can define their own, but I'll leave that for later. It's strictly
+\ an optimization that lets them make better use of their addressing modes.
+
+\ Operations =================================================================
+\ Each word in the input Forth code turns into 0 or more nodes in the data flow
+\ graph. It will consume 0 or more *input values*, and has pointers to them.
+\ It likewise produces 0 or more *output values* that go on the stacks.
+
+\ There are also theoretical dependencies on memory locations, since that's a
+\ constraint in how a data flow graph can be linearized. If the writes are to
+\ provably different places - different literal addresses, or different literal
+\ offsets from the same opaque base address - then it's safe to reorder them.
+\ Reads can go in any order, and so can writes, but we cannot risk changing the
+\ order of a read and write to the same place. Therefore in addition to the
+\ two abstract stacks we also keep track of an abstract memory. Two reads of the
+\ *same* opaque address should return the same opaque value, so it acts like a
+\ cache. A write to an opaque address nukes the cache, so that all the
+\ previously read values become dead, and any later reads at the same opaque
+\ addresses will be cache misses and generate new values.
+
+\ NOTE: At construction time for these nodes, the locations of values are not
+\ really known! The initial graph is fully abstract, and it's only reified into
+\ a linear sequence
+
+object class
+  selector linearize    \ FIXME: What's the signature for this?
+  selector assemble     \ FIXME: What's the signature for this?
+
+  data-node implementation
+  m: false ;m overrides value?
+end-class abs-operation
+
+
+
+\ FIXME: This belongs in a DCPU-specific file, this is just to sketch out the
+\ interface.
+\ At construction time, the input expressions are known, so if this operation
+\ can't support them it can construct new nodes and make *those* into its
+\ inputs.
+
+\ The operator for @ as a PoC.
+abs-operation class
+  inst-value input
+  m: ( comp-state op -- )
+    data-stack popx [to-inst] input
+  ;m overrides construct
+
+  \ During linearization, any input that's in the wrong form must be adjusted,
+  \ by wrapping it with a new operation that does the right thing.
+  \ TODO: Implement this! It's platform-specific.
+  m: ( ... op -- )
+    \ Needs to resolve the inputs into something it can actually implement.
+end-class op-@
+
+
+\ Generic 2-input, 0-output shape of operation.
+abs-operation class
+  inst-value nos
+  inst-value tos
+  m: ( comp-state op -- )
+    dup data-stack popx [to-inst] tos
+        data-stack popx [to-inst] nos
+  ;m overrides construct
+
+  m: ( ... op -- )
+    \ Needs to resolve the inputs into something it can actually implement.
+end-class op-2:0
+
+
+
+
+
+
+\ Compiler state =============================================================
+\ Bookkeeping state for the compiler when compiling a non-primitive.
+
+8 CONSTANT /comp-stacking
+object class
+  cell% inst-var hw-offset
+  cell% inst-var stack
+  m: ( stack -- )
+    \ Allocate /comp-stacking cells in both directions.
+    /comp-stacking 2* cells allocate throw
+    \ Then point into the middle
+    /comp-stacking cells +    ( 'tos )
+    stack !
+    0 hw-offset !
+  ;m overrides construct
+
+  \ Gets the *pointer* to the value descriptor at the given depth on this stack.
+  \ The depth is relative to the current notional stack pointer, not the
+  \ hardware offset.
+  :m at ( depth stack -- 'value-descriptor )
+    cells stack @ + ;m
+
+  :m pickx ( depth stack -- value-descriptor )
+    this at @ ;m
+
+  :m popx ( stack -- value-descriptor )
+    0 this pickx   cell stack +! ;m
+
+  :m pushx ( value-descriptor stack -- )
+    -1 cells stack +!   0 this at ! ;m
+end-class comp-stack
+
+?stack-clear
+object class
+  inst-value data-stack
+  inst-value return-stack
+  inst-value literal-pool    \ Linked list of literals in the pool.
+
+  :noname ( cs -- )
+    comp-stack heap-new [to-inst] data-stack
+    comp-stack heap-new [to-inst] return-stack
+    0 [to-inst] literal-pool
+  ; overrides construct
+end-class comp-state
+
+?stack-clear
+
+\ Locations ==================================================================
+\ These track the various places a value can live, and point to their value.
+object class
+  cell% field loc-contents \ Pointer to the Value object.
+  selector register? ( loc -- ? )
+end-class location
+
+?stack-clear
+
+location class
+  double% field reg-operand
+  :noname ( loc -- ? ) true ; overrides register?
+
+  :noname ( operand loc -- ) reg-operand 2! ; overrides construct
+end-class register
+
+?stack-clear
+\ : new-lr ( -- loc ) lr register heap-new ;
+
+\ The offset is in cells, where 0 is TOS at the start of a non-primitive, and
+\ 1 represents NOS. Negative values are those added to the stack later. The
+\ compiler also keeps track of the stack pointer as the same kind of offset.
+\ Therefore the true location in memory is actually (offset - sp) cells from
+\ the hardware SP.
+location class
+  cell% field offset
+end-class abs-stacked
+
+abs-stacked class   end-class stacked
+abs-stacked class   end-class return-stacked
+
+?stack-clear

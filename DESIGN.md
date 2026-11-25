@@ -739,18 +739,106 @@ The biggest pain point is dealing with CREATEd words on the host side that can
 be more efficiently inlined into the code. Their `call` IRs can be examined and
 their `DOES>` code inlined more or less like any other word.
 
+### Register allocation
+
+This is a difficult problem even when targeting only one machine. However the
+registers and addressing modes of different machines vary wildly, as do more
+operational things like whether there's an efficient `pick` operation, and
+ARM-style instructions that push/pop several registers at once.
+
+First, directly compiled "inline" primitives like `+` or `@` cannot hard-code
+which registers/stack pointers they operate against. Instead, they need to be
+given the values they are consuming, and return the values they are producing.
+
+Those values are platform-specific! E.g. a 6502 can only add 8-bit values into
+`A` and needs to store the other 8 bits somewhere else. DCPU-16 can operate
+directly on stacked values with `PEEK` just as fast as registers, but ARM can
+*only* operate on registers. Thumb has a few `add r0, r1, r2` three-way opcodes
+but most of them can only do `mul r1, r2` and destroy one input.
+
+Static single assignment (SSA) is the canonical technique to support solving
+this problem: each value, including copies etc., create new abstract values.
+These are immutable ("static") so if some operation overwrites an input value
+it should mark that value descriptor as dead so it cannot be used again. This
+signals the compiler whether it can use a given value multiple times or if it
+needs to be explicitly duplicated by e.g. `MOV` or `LDR` instructions.
+
+There are two competing notions of "abstract value" going on in my mind here.
+In the SSA sense, values live in places and have lifespans. In the Forth
+bookkeeping sense, there's only one abstract value that e.g. arrived on the
+stack, and if it gets `DUP`ed it's still one abstract value.
+
+I think all three concepts are useful in solving this bookkeeping and
+lifespan-graph problem:
+
+- **Value descriptors** represent a single abstract Forth value; a literal, or
+  an opaque runtime value.
+- **Locations** are platform-dependent: registers, stack slots, or memory.
+- **Assignments** represent each "copy" of a *value descriptor* living in a
+  particular *location*. These are what get consumed and produced by operations.
+
+So each *operation* (i.e. Forth primitive) consumes 0 or more abstract *values*
+as its inputs, and computes several things:
+
+- Any shuffling which must be done to make the input values accessible
+  - e.g. ARM cannot add values that live in memory, it must prepend code to
+    read memory into registers first.
+- Marks any destroyed *assignments*.
+- Returns 0 or more new *values* with their *assignments*.
+
+That last is tricky too, since sometimes it's totally constrained (6502), and
+sometimes only slightly constrained (ARM: any register), or quite free and
+the best option depends on the later code (DCPU).
+
+#### Sketch of the allocation process
+
+- Compilation buffers all the nodes, more or less as it does now.
+- Inlining is applied.
+- Superinstructions combine multiple nearby operations into one.
+- The nodes build the big SSA lifespan/usage graph.
+  - That graph includes "constraints" on where SSA *assignments* are allowed
+    to live.
+  - Part of optimizing is looking at the time/space costs of e.g. referencing
+    the same literal address twice, vs. "wasting" one instruction and cycle by
+    putting it in a free register once, and then using `[C]` twice on DCPU.
+- The graph is analyzed to determine the "best" assignment of SSA values to
+  real locations.
+  - "Best" depends on a platform-specific cost factor, so that needs hooks.
+- Having allocated all the *assignments* into real *locations* and added any
+  shuffling nodes necessary to load/store/move them, we can do the compilation
+  where each primitive (and superinstruction) accepts locations as inputs and
+  compiles the right thing for itself.
+
+Given addressing modes like `[A]` on DCPU or similar on 6502, or
+`ldr r0, [r1, r2]` on ARM, it's important to be able to track certain abstract
+values as "the memory pointed to by $otherValue", or "$otherValue CELLS". This
+allows for making the best use of immediate or register offsets in addressing
+modes, even when the Forth operations are in a different order that doesn't
+make a superinstruction practical.
+
+#### Implementation notes
+
+An abstract primitive operation like `+` is actually a family of possible
+operations, on some targets. Constant folding is easy, any target can do that.
+But what may appear in Forth as `( foo ) foo.some-field @` could be compiled
+as `ldr r0, [r1, #8]`. But that requires recognizing that the `foo.some-field`
+is equivalent to `8 +`, and the initial, buffered "compiler" step for the `+`
+being smart enough to collapse into an expression, rather than a proper
+operation.
+
+I also note that the SSA usage graph induces a partial order that defines
+exactly what reordering of compilation nodes is legal, since it tracks their
+data dependencies.
+
 ### Development process
 
 Okay, this needs a breakdown into measured steps to avoid becoming a nightmare.
 
-1. Buffer the DCPU-16 compilation, but otherwise keep it as-is.
-2. Shake out any control points or other issues.
-3. Inlining! At least get the basics working for this, including the chained
-   locations.
-4. Superinstructions: replace sequences of IR with faster, combo operations.
+1. [x] Buffer the DCPU-16 compilation, but otherwise keep it as-is.
+2. [x] Shake out any control points or other issues.
+3. [ ] Inlining! At least get the basics working for this, including the
+   chained locations.
+4. [ ] Superinstructions: replace sequences of IR with faster, combo operations.
    Note that this should happen after inlining, since inlining across word
    boundaries sucks.
-5. Register allocation!
-
-XXX: START HERE: Need to figure out how the buffering interacts with the forward
-declarations, but I can't brain.
+5. [ ] Register allocation!

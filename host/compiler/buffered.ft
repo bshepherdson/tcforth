@@ -222,136 +222,179 @@ DEFER assemble-dodoes  ( dodoes-bufnode  -- )
 : +dodoes  ( -- )
   buftype-dodoes  ['] assemble-dodoes  [bufnode] new-bufnode drop ;
 
-\ Locations, values and logical stacks =======================================
-\ Values are either opaque or literals. Opaque values are unique in the
-\ compiler's memory. Values can exist in one or more *locations*, with one of
-\ those locations considered "canonical".
 
-\ Consider `DUP` - logically it creates a copy of a value, but it does not need
-\ to be directly realized in the code. Any operation might destroy a register,
-\ or might preserve it, and that's platform-specific. So a `DUP` might be
-\ realized by popping the stack into a register, using it non-destructively
-\ twice, and then not mentioning it again.
-\ Each *usage* of a value in an operation can flip through the various aliases
-\ (= locations) where the value can be found and can use whichever of them is
-\ most convenient.
-\ TODO: Is a "ref count" useful here? We need to know if a value can be
-\ destroyed or if something still needs it.
+\ Expressions ================================================================
+\ Certain operations are "not real", or at least don't have to be turned into
+\ straightforward computations. Literal values and constant folding are a
+\ special case of this, but it's a larger topic than that.
+\ The most obvious case is `CELLS`, since there may be an addressing mode that
+\ allows a register-driven offset with an implicit shift to the cell size.
+\ Similarly we want "adding a literal to an opaque value" to be an *expression*
+\ since we want code like this:
+\     BEGIN-STRUCTURE [foo]
+\       FIELD: foo.other
+\       FIELD: foo.bar
+\     END-STRUCTURE
+\     : quux ( foo -- bar ) foo.bar @ ;
+\ to be compiled (and later inlined) as:
+\     ldr output, [tos, #4]
+\ rather than doing the addition explicitly in the code, then using that
+\ combined address for the fetch.
 
-\ Literals are fully abstract, and should support things like constant folding.
-\ They don't get realized until they are used, since it's a last-minute call
-\ whether it goes in a literal field, a constant pool, etc.
+\ Not all of these expressions will have special support on all targets.
+\ TODO: Implement these, but only after we have register allocation and values.
+\ Inlining comes first.
 
-\ Locations are one of:
-\ - The real data stack
-\   - Addressed using an offset relative to the SP at the start of this word.
-\ - The real return stack
-\   - Likewise, offset from RSP at the start.
-\ - A real register (e.g. `lr` holds the return address)
-\ - An abstract register, yet to be allocated.
+\ Inlining ===================================================================
+\ There are two kinds of inlining we can do: explicit and automatic.
 
-\ So on entry to a non-primitive, the logical return stack holds the return
-\ address, whose proper location is in the real `lr` register.
+\ Explicit inlining sees the author of a word define explicitly what its usage
+\ should compile into a target word. E.g. calling a `CONSTANT` directly compiles
+\ a literal value rather than a call to a `DODOES` word. Likewise VARIABLEs and
+\ VALUEs can be replaced with explicitly inlined code.
 
-REQUIRE objects.fs \ The Gforth library
+\ Automatic inlining relies on analysis of the buffered compilation to replace
+\ calls to nonprimitives with a copy of (most of) their buffered nodes. We do
+\ not strictly need to restrict inlining to "leaf" calls, but it does simplify
+\ certain operations.
+\ A nonprimitive can do certain things that *disallow* inlining:
+\ - Contain an early `EXIT`.
+\ - Touch their own return address on the return stack.
+\ A nonprimitive whose `xt` is taken during compilation *can* still be inlined,
+\ but it is marked with a flag so that we will still compile a freestanding
+\ version.
+\ Sequence 3 (i.e. calling a `CREATE`d word) is implemented as a literal
+\ body address plus a nonprimitive call; this is also subject to inlining.
 
+\ Target-dependent hook to check if a nonprimitive is inlinable at all.
+\ DOES NOT account for "size", only legality. (See below for size.)
+DEFER inlinable? ( bufword -- ? )
 
-\ Locations ==================================================================
-\ These track the various places a value can live, and point to their value.
-object class
-  cell% field loc-contents \ Pointer to the Value object.
-  selector register? ( loc -- ? )
-end-class location
+\ Target-dependent hook to consider whether inlining a particular word is a win
+\ or a loss. Target-specific because targets need their own means of
+\ calculating the *size* of a node, and because the trade-offs of speed vs.
+\ space vary between targets, and based on the call overhead.
+\ Only called when the `bufword` is `inlinable?` at all.
+DEFER inlining-worthwhile? ( #calls bufword -- +n )
 
-?stack-clear
-
-location class
-  double% field reg-operand
-  :noname ( loc -- ? ) true ; overrides register?
-
-  :noname ( operand loc -- ) reg-operand 2! ; overrides construct
-end-class register
-
-?stack-clear
-\ : new-lr ( -- loc ) lr register heap-new ;
-
-\ The offset is in cells, where 0 is TOS at the start of a non-primitive, and
-\ 1 represents NOS. Negative values are those added to the stack later. The
-\ compiler also keeps track of the stack pointer as the same kind of offset.
-\ Therefore the true location in memory is actually (offset - sp) cells from
-\ the hardware SP.
-location class
-  cell% field offset
-end-class abs-stacked
-
-abs-stacked class   end-class stacked
-abs-stacked class   end-class return-stacked
-
-?stack-clear
-
-\ Values =====================================================================
-\ Abstract value descriptors. These have a set of 0 or more locations, of which
-\ one is considered canonical. The exception is that a literal might not have
-\ a location, if nothing ever needs it to have one. Literals are sometimes not
-\ reified, instead getting used directly as immediate operands. If a literal has
-\ to go in a literal pool, that becomes its canonical location.
-object class
-  cell% field canonical   \ Canonical location
-  cell% field aliases     \ A linked list of aliased locations
-end-class value-descriptor
-
-value-descriptor class
-  cell% field the-value
-end-class litvalue
-
-value-descriptor class
-end-class opaque-value
+\ TODO: It's theoretically possible to have all calls of a nonprimitive be
+\ inlined, such that it no longer needs to exist at all. However, we currently
+\ can't really detect when the `mirror>txt` might have been e.g. POSTPONEd so
+\ that it literally appears in a target definition to be `COMPILE,`'d at runtime
+\ on the target.
 
 
+\ On the design of TARGET COMPILES> and HOST COMPILES>
+\ First, TARGET COMPILES> only makes sense if the target had distinct
+\ compilation, and that's not a thing in the Forth system we build on the
+\ target.
+\ However, I think HOST COMPILES> is a useful mechanism for things like
+\ inlining a CONSTANT's value directly as a literal.
+\ Similarly the metacompiling action of a vanilla CREATEd word is to compile
+\ its body address as a literal. If it has a DOES> then the metacompiling
+\ action should be further updated to be (1) push the literal address and (2)
+\ call the DOES> body.
+\ A DOES> body might be long, and calling it be preferred over inlining; in
+\ any case there's nothing special about that call from an inlining POV. A short
+\ definition like `: VALUE ... DOES> @ ;` will be inlined as normal.
 
-\ Compiler state =============================================================
-\ Bookkeeping state for the compiler when compiling a non-primitive.
 
-8 CONSTANT /comp-stacking
-object class
-  cell% inst-var hw-offset
-  cell% inst-var stack
-  m: ( stack -- )
-    \ Allocate /comp-stacking cells in both directions.
-    /comp-stacking 2* cells allocate throw
-    \ Then point into the middle
-    /comp-stacking cells +    ( 'tos )
-    stack !
-    0 hw-offset !
-  ;m overrides construct
+\ XXX: START HERE: I want to think a bit more about "expressions" and how they
+\ would interact with the above. Think about the DCPU's powerful `[1234]`
+\ indirect literal syntax, which can be used as a LHS and RHS inlined into
+\ another instruction. We want to be able to capture that in a way that is
+\ flexible enough not to insist on adjacent operations like superinstructions,
+\ but also easy for a target that doesn't support such an addressing mode (ARM)
+\ to unpack it again while compiling.
 
-  \ Gets the *pointer* to the value descriptor at the given depth on this stack.
-  \ The depth is relative to the current notional stack pointer, not the
-  \ hardware offset.
-  :m at ( depth stack -- 'value-descriptor )
-    cells stack @ + ;m
+\ Consider the sequence `foo @ bar !`.
+\ Naively on DCPU-16 that's:
+\     SET push, [foo]
+\     SET [bar], pop
+\ But it can be combined into:
+\     SET [bar], [foo]
 
-  :m pickx ( depth stack -- value-descriptor )
-    this at @ ;m
+\ Consider the sequence `7 foo bar @ + !`.
+\ On DCPU-16 that would be written naively as:
+\     SET PUSH, 7    ( 7 )
+\     SET PUSH, foo  ( 7 foo )
+\     SET PUSH, bar  ( 7 foo bar )
+\     SET A, pop     ( 7 foo )
+\     SET push, [A]  ( 7 foo [bar] )
+\     ADD peek, pop  ( 7 foo+[bar] )
+\     SET A, pop     ( 7 )
+\     SET [A], pop   ( )
 
-  :m popx ( stack -- value-descriptor )
-    0 this pickx   cell stack +! ;m
+\ But could be written with the "expressions" as abstract ops like:
+\     Operation       Compiles        Logical stack
+\     <literal: 7>    Nothing         ( lit:7 )
+\     <literal: foo>  Nothing         ( lit:7 lit:foo )
+\     <literal: bar>  Nothing         ( lit:7 lit:foo lit:bar )
+\     @               lit@ node       ( lit:7 lit:foo ssa:1 )
+\     +               Nothing         ( lit:7 lit-offset<ssa:1, lit:foo> )
+\     !               +lit! node      ( )
 
-  :m pushx ( value-descriptor stack -- )
-    -1 cells stack +!   0 this at ! ;m
-end-class comp-stack
+\ At this point, the target-specific compiler for ! would say:
+\ - The address is a lit-offset, which is an addressing mode I support.
+\   - It constrains the ssa:1 assignment to live in *any GP register*
+\   - And appends a specialized +lit! node to the buffered compilation
 
-?stack-clear
-object class
-  inst-value data-stack
-  inst-value return-stack
-  inst-value literal-pool    \ Linked list of literals in the pool.
+\ I need to think a bit more about how these specialized nodes would work.
+\ When it comes time to actually generate the code, any `ssa:*` input will be
+\ found in a *location*. So the interface to that should be one of turning the
+\ abstract *location* into a concrete assembler argument; that's a platform-
+\ specific matter handled by subclasses of the abs-stacked class in this file.
 
-  :noname ( cs -- )
-    comp-stack heap-new [to-inst] data-stack
-    comp-stack heap-new [to-inst] return-stack
-    0 [to-inst] literal-pool
-  ; overrides construct
-end-class comp-state
+\ So the target-specific kernel code needs to migrate from `CODE` and `:I` and
+\ `:` declarations to a more customized helper for at least some operations.
+\ Perhaps `:P` for "primitive", or `:C` for "compiled"? The input would be the
+\ compiler's state (logical stacks, etc.) and the output is calls to the state
+\ including compiling bufferred compilation nodes.
 
-?stack-clear
+
+
+
+\ XXX: Exploring all the places where the `mirror>txt` is touched:
+\ - POSTPONE can compile it as a literal, followed by compiling `compile,`.
+\   - That would require it to have a reified self.
+\ - HOST (DOES>) ... it's complicated. But I think it's moot if we're compiling
+\   since the `DOES>` side is compiled specially anyway?
+\ - HOST DOES> uses it in passing to compile code to compute the `t>body`.
+\ - ;I sets it to -1 to signal the word isn't real.
+\ - mirror-compile uses it, passing it to `tcompile,`
+\   - That's the default semantics for compiling a mirror word.
+\ - T' uses it to get the target xt, naturally.
+\ - mirror-forward (ab)uses it, as a means of building a linked list of
+\   forward references.
+\ - resolve-forwards drains those, calling `resolve-ref` with the real txt for
+\   each forward reference.
+
+\ Collecting "semantics" from the Forth 2012 standard:
+\ - execution semantics
+\   - what happens when a word's definition actually runs
+\ - compilation semantics
+\   - what happens when a word is referenced in compiling state
+\   - default: append the word's execution semantics to the definition currently
+\     being compiled
+\ - initiation semantics
+\   - describes what happens at the start of words defined by `:`, `:noname`,
+\     and `CREATE DOES>`; generally has the effect `( R: -- nest-sys )`
+\ - interpretation semantics
+\   - what happens when a word is referenced in interpreting state
+\ - run-time semantics
+\   - I think only DOES> and friends have this?
+\   - i.e. the compilation semantics of `DOES>` are to append the *run-time*
+\     semantics of DOES>, usually called `(DOES>)`, to the most recent
+\     definition.
+
+\ Metacompilation adds a further dimension here, that there are host and target
+\ versions of many of these.
+
+
+\ Notes:
+\ - We need to know whenever a target word has its `xt` treated like a real,
+\   target-side value. This is the kind of thing if we interpret HOST T' or
+\   TARGET ' or compile TARGET ['], since those create a real value that might
+\   have TARGET >BODY or TARGET EXECUTE called on it.
+\   - T' followed by TCOMPILE, doesn't need this, however...
+\ -

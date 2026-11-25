@@ -1,0 +1,88 @@
+\ Notes and thoughts from learning about Cliff Click's papers from the 90s
+\ on the Sea of Nodes approach to a graph-based IR without splitting into
+\ control flow and basic blocks.
+\ "From Quads to Graphs: An Intermediate Representation's Journey" 1993
+\ Cliff Click's Thesis in 1995 is a more rigorous treatment.
+
+\ High-level =================================================================
+\ - Optimizations are either pessimistic or optimistic. Optimistic are stronger,
+\   since assuming the best and checking the assumptions hold can shake proofs
+\   out of nontrivial logic.
+\ - Loop back-edges are the main trouble spot.
+\ - Optimistic analysis often requires out-of-order access to the code, so one
+\   pass doesn't work.
+\ - Pessimistic analysis can be done in one pass, so it can be useful to do it
+\   *while parsing*. (Here, that's as user Forth statements are sent to the
+\   compiler.)
+\ - SSA form is all about variables getting renamed. Forth doesn't have to
+\   worry about scope and variable names, but it needs to watch out for the
+\   stack depth diverging between two control paths.
+\   - Since the variable names are unique under SSA, they make good keys. We
+\     need a different scheme, but since the stacked values are nameless they
+\     can be pointers or incrementing numbers, I guess.
+\   - Doing SSA while parsing requires pessimistically assuming that every
+\     *possible* merge (i.e. all variables across a back edge) are truly merged,
+\     and to insert Phi calls for all of them.
+\ - He makes a meaningful distinction between the very useful use -> def edges
+\   of data flow and the not-very-useful def -> use edges of a linear control
+\   flow.
+\   - Rather than each instruction pointing to the next within its basic block,
+\     it can point to the block itself. This is treated like a new input: the
+\     *control* source.
+\   - Note that the *data* inputs of an instruction need not be in the same
+\     basic block!
+\ - We end up with two flavours of pointers and two execution models coexisting
+\   in the unified graph:
+\   - The *control* subgraph threads a single *control token* from node to node
+\   - The *data* subgraph propagates fully, on each step of the control token.
+\     - This terminates by construction: there are no cycles of pure data.
+
+\ - Section 6 has the final representation of the graph, more or less.
+\ - Types (= sets of values), ranges and constant handling in Section 7.
+\ - Section 8 handles multiple outputs with Projection instructions.
+\   - Note that the START node is a multiple-output instruction.
+
+\ - Memory ($8) uses a value, the *Store*, produced by the START node.
+\   - LOAD instructions take the Store and an address, and produce a value.
+\   - STORE instructions take the Store, an address and a value, and produce
+\     a new Store.
+\   - The Store is merged in COMPOSE instructions like any other value.
+\ - I/O ($8) is similar, but Loads are _also_ treated as creating a new I/O
+\   value, hence they cannot be reordered either.
+\   - Targets must define the distinction between memory-mapped I/O where reads
+\     have side effects, and safe memory use where it does not.
+\   - Forth doesn't have an equivalent to C's `volatile` keyword, though we
+\     could perhaps define one here and treat its I/O-type reads differently
+\     from stable reads. That's a programmer pitfall though, so hmm. Perhaps
+\     an explicit user opt-in by calling some system word like VOLATILE-READS,
+\     where they promise that c@, h@ and @ and benign and io-h@ et al are the
+\     volatile ones?
+\ - I/O state is required as an input by STOP as well as by CALLs. It is also
+\   returned by all calls.
+
+\ - $9 talks about removing the control input from many instructions, since
+\   they can be more freely moved between blocks that way.
+\   - However, that makes scheduling very hard to do without overdoing it,
+\     and running out of registers etc.
+\   - TODO: As of this paper (1993) the naive scheduler made a real mess.
+\     Take a look to see if they revisited this with a better scheduler later.
+\   - Since I'm not targeting superscalar and deeply pipelined machines, we can
+\     just leave the control input intact and let instructions remain in their
+\     blocks.
+
+\ - $10 is about optimistic transformations, and the Type information recorded
+\   as part of each instruction (= expression = value).
+\ - We assume all instructions/values are T (undefined) and all code unreachable
+\ - Starting from START, those assumptions are modified as we discover they're
+\   incorrect.
+\   - That needs def-use edges, which we don't have yet.
+\   - They're only needed for a global pass, so they can be collected once.
+
+\ FIXME: There's a big red flag! These optimizations etc. are intended for
+\ whole-program optimization! Theoretically we can turn the entire program
+\ into a single colossal inlined block.
+\ I think the best way out of this is to refactor the entire metacompiler in
+\ a self-contained commit that makes the target xt unavailable as a plain value.
+\ We can wrap it with more specific words that (for example) put its value into
+\ a data slot in `IS` or similar - that can be tackled with bookkeeping akin to
+\ the forward references scheme.

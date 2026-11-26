@@ -11,8 +11,8 @@
 \ In order to compile a regular word, say +, we need to hook into its
 \ metacompilation. That happens by *executing* the mirror words, which examine
 \ HOST STATE and executes either mirror>compile or mirror>interp accordingly.
-\ The default mirror>compile is mirror-compile, which reads mirror>txt and
-\ does a tcompile,.
+\ The default mirror>compile is mirror-compile, which reads mirror>record and
+\ passes it to tcompile, which is part of the model.
 
 \ For the compiler, we want mirror>compile to be the compiling function itself.
 \ So the compiler will create mirror words with (TCREATE) and then override
@@ -47,8 +47,11 @@
 
 REQUIRE ../../host/compiler/inlining.ft
 
+?stack-clear
+
 \ Arithmetic =================================================================
 :I +        pop peek add, ;I
+?stack-clear
 :I -        pop peek sub, ;I \ This is correct NOS - TOS order!
 :I *        pop peek mli, ;I
 :I /        pop peek dvi, ;I
@@ -168,19 +171,21 @@ REQUIRE ../../host/compiler/inlining.ft
 
 \ CODE words =================================================================
 \ CODE words are written in assembly, but are NOT inlined!
-\ These are called using JSR like nonprimitives.
+\ These are called using JSR like nonprimitives, and as written they don't
+\ support inlining and must be called fully.
 
 \ NOTE: It's vital to remember that the DCPU pushes the return address as TOS!
 \ That is visible to CODE words, since they might do different things with it.
 
-\ A CODE word gets compiled just like a nonprimitive: a JSR to its absolute
-\ address should be compiled. Therefore to create a CODE word, just (TCREATE)
-\ to get a mirror. The default mirror>compile calls TCOMPILE, with the t-xt,
-\ which is exactly what we want!
+\ A CODE word usage gets compiled just like a nonprimitive: a JSR to its
+\ absolute address should be compiled. Therefore to create a CODE word, just
+\ (TCREATE) to get a mirror. The default mirror>compile calls TCOMPILE, with
+\ the record, which is exactly what we want!
 
 : CODE-BARE     ( "name" -- )
   (TCREATE)
-  ." CODE " 'mirror @   dup mirror>mirror-nt @ id. ." at " mirror>txt @ hex. cr ;
+  code-space @   'mirror @ mirror>record @ rec.txt !
+  ." CODE " 'mirror @   dup mirror>mirror-nt @ id. ." at " mirror>record @ record>txt hex. cr ;
 
 \ Drain the buffered compilation to the real code-space.
 : END-CODE-BARE ( -- ) ; \ Does nothing by default.

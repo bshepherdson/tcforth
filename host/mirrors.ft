@@ -44,26 +44,34 @@ VARIABLE >mirror \ Holds the body address of the mirror currently executing.
 : doesX-blank ( addr -- )
   1 ABORT" No DOES> action defined for this mirror word" ;
 
-: mirror>txt       ( mirror-body -- 'target-xt )       ;
+\ The "record" is an arbitrary host-side pointer that the target-dependent
+\ code can turn into a target body pointer, a target xt, etc.
+\ It's what gets passed to TCOMPILE, in the model.
+: mirror>record    ( mirror-body -- 'record    )       ;
+
+\ These three are host xts
 : mirror>interp    ( mirror-body -- 'interp-xt )       cell+ ;
 : mirror>compile   ( mirror-body -- 'compile-xt )      2 cells + ;
 : mirror>h-does    ( mirror-body -- 'host-does-xt  )   3 cells + ;
-: mirror>t-does    ( mirror-body -- 'target-does-xt )  4 cells + ;
+
+\ This is another model word record, this time for the TARGET DOES> part.
+: mirror>t-does    ( mirror-body -- 'target-does-rec ) 4 cells + ;
 : mirror>mirror-nt ( mirror-body -- 'mirror-nt )       5 cells + ;
 
 : mirror-compile ( -- )
-  >mirror @ mirror>txt @ ( dup ." compiling " hex. cr ) TCOMPILE, ;
+  >mirror @ mirror>record @ ( dup ." compiling " hex. cr ) TCOMPILE, ;
 
 : mirror-immediate? ( mirror-body -- ? )
   mirror>compile @ ['] mirror-compile <> ;
 
 \ The parameter field of a mirror word contains:
 \ Target xt, metainterpreting xt, metacompiling xt, Host DOES> xt, Target DOES> xt
-: mirror ( target-xt "name" -- )
+: mirror ( record "name" -- )
+    ." creating a mirror at " dup hex. cr
     CREATE
     \ native   dup hex. latest name>string type cr
     native here   host 'mirror !
-    ( target-xt ) ,   ['] interpX ,   ['] mirror-compile ,
+    ( record ) ,   ['] interpX ,   ['] mirror-compile ,
     ['] doesX-blank ,   0 ,
     native latest host ,
   DOES>
@@ -83,7 +91,7 @@ VARIABLE >mirror \ Holds the body address of the mirror currently executing.
   \ But save the input pointer so we can hoik the name again.
   >IN @ >R
   parse-name ( c-addr u )
-  (mk-header)  ( xt )
+  (mk-header)  ( record )
   R> >IN !   \ Input pointer is aimed at the name again.
   \ Set up compilation into the TARGET vocabulary, but without switching to
   \ looking words up in it.

@@ -1,0 +1,31 @@
+\ Parameter fields
+\ ================
+\ Target-agnostic logic for parameter fields in **threaded code**.
+
+\ NOTE: Targets should include either this or the compiler counterpart
+\ immediately after host/mirrors.ft.
+
+\ Similarly to dictionary headers, a Forth definition has a payload, known as
+\ its **parameter field**. For a `CREATE`d definition this is where the data
+\ compiled by the definition lives; for a `:` definition it is the Forth
+\ "thread".
+\ When code and data spaces are combined, the parameter field follows the
+\ codeword (address). When they are separate, there is a pointer after the
+\ codeword (address).
+\ Exactly what "after" means is target-specific, see t>pfa.
+: <tpfa@> ( tpf-slot -- body ) data-indirect? IF tcode@ THEN ;
+
+\ For threaded targets the "record" is just target xt.
+: t>body  ( record -- body )   t>pfa <tpfa@> ;
+
+\ Called by TCREATE. For separate spaces this compiles a pointer to data
+\ space. Does nothing if the spaces are combined. If the compiled data space
+\ *is* code space, this advances the PFA by a tcell first.
+data-indirect? [IF]
+  : t,pfa ( -- )
+    compiled-data-space @
+    compiled-data-space code-space = IF 1 tcells + THEN
+    tcode, ;
+[ELSE]
+  : t,pfa ( -- ) ;
+[THEN]

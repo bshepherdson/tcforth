@@ -154,6 +154,10 @@ label DOSTRING
 \ cell [LIT|x] pattern.
 : tliteral ( x --    X: -- x ) lit tcompile,   tcode, ;
 
+\ Compile a literal *xt*. This is passed a host-side record address.
+\ For a vanilla threaded-code target, this is just tliteral.
+: txt-literal ( record --   X: -- txt ) tliteral ;
+
 \ TODO: I think this can be generic based on config flags now - /codeword
 : t>pfa ( target-xt -- target-body ) 2 tcells + ;
 

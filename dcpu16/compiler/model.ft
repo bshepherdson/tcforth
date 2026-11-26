@@ -14,6 +14,8 @@
 \ Standard dictionary headers: link, length+immediate+hidden word, len words of
 \ name, code field.
 
+\ Host-side records are the [bufword]s from the compiler.
+
 \ This is a little surprising, but it makes sense when you think deeper:
 \ NATIVE HERE pushes the Host's dictionary pointer.
 \ HOST   HERE pushes the Target's dictionary pointer
@@ -25,10 +27,6 @@ HOST DEFINITIONS
 
 \ First line of code, the entry point. It'll be a jump to COLD eventually.
 $8000 # pc set, \ Forcing a two-word jump. The target will be adjusted later.
-
-\ TODO: An alternative compilation scheme can make CREATEd words more efficient.
-\ They can be compiled as pushing a literal and then jumping straight to the
-\ DOES> code.
 
 \ DOES> design for native code ===============================================
 \ This is easier since it's HOST only with a non-interactive target.
@@ -82,18 +80,16 @@ $8000 # pc set, \ Forcing a two-word jump. The target will be adjusted later.
 \ 3. Compile any preamble that the target `DOES>` needs.
 \ 4. Return the target-xt for the dodoes-code.
 
-\ The code calling eg. a VALUE does a JSR some-val.
-\ That pushes the return address, ie. the next bit of real code, to SP.
-\ The target code for each value is written by !dodoes. It does a JSR dodoes.
-\ The parameter field is in data space, and the parameter field address follows
-\ the JSR does-code in a CREATEd word's code.
-\ Runtime stack effect: ( ret-addr pfa -- parameter-field )
-: DOES, ( -- xt-does )
-  \ For a headless target, there's nothing to compile at the end of the current
-  \ definition. Just end the current definition, if any.
+\ This actually does nothing except for create a does-record for the host to
+\ keep track of. CREATEd words are compiled as a literal parameter field address
+\ plus an optional call to the does-record.
+\ Target's runtime stack is thus topped by ( ... pfa ret-addr )
+: DOES, ( -- does-record )
+  \ For a headless target, there's no "this definition" to compile, since e.g.
+  \ CONSTANT doesn't run on the target.
   compiling @ IF done-comp THEN
-  code-space @   \ Capture the xt of the does code
-  begin-comp   +dodoes ;
+  begin-comp   compiling @ ( record )
+  +dodoes ;
 
 
 \ Opens a nonprimitive definition, compiling any boilerplate that it needs.
@@ -104,37 +100,37 @@ $8000 # pc set, \ Forcing a two-word jump. The target will be adjusted later.
 \ stack. So we pop it and push it to RSP (in the code compiled by +starter).
 : ,docol ( -- ) begin-comp   +starter ;
 
-\ Effectively the default does-code for CREATEd words without a DOES>.
-\ Called by a JSR dovar, so the saved PC on the stack is the pfa, and under
-\ it is the real ret-addr back to the word that called the CREATEd word.
-label DOVAR ( ret-addr pfa -- parameter-field )
-  pop ra   set,  \ Pop PFA into A
-  pop rb   set,  \ Pop return address into B
-  [a] push set,  \ Push parameter field
-  rb  pc   set,  \ And return to the original caller
+\ \ Effectively the default does-code for CREATEd words without a DOES>.
+\ \ Called by a JSR dovar, so the saved PC on the stack is the pfa, and under
+\ \ it is the real ret-addr back to the word that called the CREATEd word.
+\ label DOVAR ( ret-addr pfa -- parameter-field )
+\   pop ra   set,  \ Pop PFA into A
+\   pop rb   set,  \ Pop return address into B
+\   [a] push set,  \ Push parameter field
+\   rb  pc   set,  \ And return to the original caller
 
 
-\ Compiles the code for a CREATEd word without a DOES> section. It should be
-\ two words long, and is followed by the PFA. JSR DOVAR, always using long form.
-\ TODO: It would be a lot more efficient to inline.
-: ,dovar ( -- ) $7c20 tcode, dovar tcode, ;
+\ Model word that compiles the code field for a CREATEd word without DOES>.
+\ On a compiled target, there's no code field as such; the compiler will take
+\ care of compiling a CREATEd word's proper code, or inlining a call to it.
+: ,dovar ( -- ) ;
 
 \ No inline strings allowed - store them explicitly in code space.
 : ,dostring ( c-addr u -- ) 97 throw ;
 
-\ Overwrites the code field (address) of the word at word-xt to point to the
+\ Updates the Overwrites the code field (address) of the word at word-xt to point to the
 \ ;CODE or DOES> at does-xt.
 \ On DTC DCPU-16, this compiles JSR does-xt as two words: $7c20 does-xt
-: !dodoes ( does-xt word-xt -- )
+: !dodoes ( does-record word-record -- )
   ." !dodoes "   base @ >R hex .s R> base ! cr
-  $7c20 over tcode!   tcell+ tcode! ;
+  rec.does-record ! ;
 
 \ There's a generic `: t>body  t>pfa tpfa@ ;` that expects t>pfa to advance to
 \ either the body itself (data direct) or a pointer to the body (indirect).
 \ For the native DCPU, data is direct and a variable is compiled as:
 \ [ JSR long-lit | DOVAR | <data> ]
 \ so it's 2 cells later.
-: t>pfa ( target-xt -- target-body ) 2 tcells + ;
+: t>pfa ( record -- target-body ) rec.body @ ;
 
 \ TODO: This isn't necessarily required...
 : TDOES, ;

@@ -6,14 +6,21 @@ REQUIRE ../../host/compiler/buffered.ft
 \ Call nodes
 :noname ( bufnode -- )
   code-space @ tcell+   over caller>slot ! \ Save the location of the target.
-  caller>t-xt @   # jsr, ; IS assemble-caller
+  caller>record @ record>txt  # jsr, ; IS assemble-caller
 
 \ Forward refs and resolution
-:noname ( -- token )           $fade call, ; IS forward-ref
-:noname ( token real-t-xt -- )
-  swap 2dup caller>t-xt !   \ Set the real target xt  ( real-t-xt token )
-  \ And if it's already compiled, update the slot.
-  caller>slot @ dup IF tcode! ELSE 2drop THEN ; IS resolve-ref
+\ These are written as a call node without a record; that pointer is the token.
+:noname ( -- token )
+  0 call,
+  ." forward-ref called, returned " dup hex. cr
+; IS forward-ref
+
+\ XXX: START HERE: Keep debugging the make test-dcpu-nc issues.
+
+:noname ( token real-record -- )
+  ." resolve-ref " over hex. dup hex. cr
+  swap caller>record !   \ Set the real record
+; IS resolve-ref
 
 
 \ Literals
@@ -22,16 +29,24 @@ REQUIRE ../../host/compiler/buffered.ft
 
 
 \ Nonprimitive start and end nodes
-:noname ( starter-bufnode -- ) drop   pop pushrsp, ; IS assemble-starter
+: <assemble-nonprimitive-starter> ( x -- ) drop   pop pushrsp, ;
+
+' <assemble-nonprimitive-starter> IS assemble-starter
+' <assemble-nonprimitive-starter> IS assemble-dodoes
+
+\ FIXME: Theoretically a CREATEd word or DOES> word still has an xt.
+\ They don't typically have real code but they can if their xt gets reified.
+
 :noname ( return-bufnode -- )
   drop
   ra poprsp,   \ TODO: Make poprsp, in the compiler version a one-liner?
   ra pc set, ; IS assemble-return
 
-\ DODOES nodes
-:noname ( dodoes-bufnode -- )
-  drop
-  pop ra   set,  \ Pop PFA into A
-  pop pushrsp,   \ Save the return address in RSP
-  [a] push set,  \ Push parameter field
-; IS assemble-dodoes
+\ \ DODOES nodes
+\ :noname ( dodoes-bufnode -- )
+\   drop 1 ABORT" should not actually compile a DODOES node"
+\   \ drop
+\   \ pop ra   set,  \ Pop PFA into A
+\   \ pop pushrsp,   \ Save the return address in RSP
+\   \ [a] push set,  \ Push parameter field
+\ ; IS assemble-dodoes

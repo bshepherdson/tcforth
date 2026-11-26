@@ -36,13 +36,13 @@ DEFER inline-preamble ( -- )
   postpone ;   ( host-xt-raw )
   INLINER      ( host-xt-inliner )
   'mirror @ mirror>compile !
-  -1 'mirror @ mirror>txt !   \ Signals that this word has no target XT!
+  -1 'mirror @ mirror>record !   \ Signals that this word has no target side
 ; IMMEDIATE
 
 
 
 \ Custom compilation state ===================================================
-REQUIRE buffered.ft
+\ REQUIRE buffered.ft
 
 \ Defines a new primitive word with custom compilation semantics as defined
 \ here. The following user code runs on the host when the metacompiler tries
@@ -292,7 +292,7 @@ REQUIRE buffered.ft
 \ process is the bookkeeping of what values are alive in what registers, since
 \ that determines which linearizations are legal.
 
-REQUIRE objects.fs \ The Gforth library
+\ REQUIRE objects.fs \ The Gforth library
 
 
 \ Directed graphs ============================================================
@@ -300,44 +300,44 @@ REQUIRE objects.fs \ The Gforth library
 \ in- and out-degree, and all edges are doubly-linked. That's memory-expensive
 \ but makes localized edits straightforward.
 
-object class
-  cell% inst-var port0
-  cell% inst-var <#ports>
-
-  :m #ports ( gp -- #ports ) <#ports> @ ;m
-
-  :m >slot ( target gp -- *pair|0 )
-    port0 BEGIN ( target *pair )
-      tuck @ ( *pair target pair )
-      @      ( *pair target other )
-      over = IF ( *pair target ) \ Found it, so bail!
-        drop EXITM THEN
-      swap @    ( target next-*pair )
-    dup @ 0= UNTIL ( target *0 )
-    2drop 0 ;m
-
-  :m link   ( other gp -- )
-    dup this >slot IF ( other ) drop EXITM THEN \ Already exists, so bail.
-    1 <#ports> +!
-    port0 @ ( other next-pair )
-    2 cells ALLOCATE THROW
-    dup port0 !   2! ( )
-  ;m
-
-  \ Finds an existing `target` link and stores `replacement` there instead.
-  :m relink ( replacement target gp -- )
-    this >slot ( replacement *pair|0 )
-    dup 0= ABORT" Cannot relink port that is not present"
-    @ cell+ !  ( )
-  ;m
-
-  :m unlink ( target gp -- )
-    this >slot ( *pair|0 )
-    ?dup IF
-      dup @ @ ( *pair next-pair )
-      swap !  ( )
-    THEN ;m
-end-class graph-ports
+\ object class
+\   cell% inst-var port0
+\   cell% inst-var <#ports>
+\
+\   :m #ports ( gp -- #ports ) <#ports> @ ;m
+\
+\   :m >slot ( target gp -- *pair|0 )
+\     port0 BEGIN ( target *pair )
+\       tuck @ ( *pair target pair )
+\       @      ( *pair target other )
+\       over = IF ( *pair target ) \ Found it, so bail!
+\         drop EXITM THEN
+\       swap @    ( target next-*pair )
+\     dup @ 0= UNTIL ( target *0 )
+\     2drop 0 ;m
+\
+\   :m link   ( other gp -- )
+\     dup this >slot IF ( other ) drop EXITM THEN \ Already exists, so bail.
+\     1 <#ports> +!
+\     port0 @ ( other next-pair )
+\     2 cells ALLOCATE THROW
+\     dup port0 !   2! ( )
+\   ;m
+\
+\   \ Finds an existing `target` link and stores `replacement` there instead.
+\   :m relink ( replacement target gp -- )
+\     this >slot ( replacement *pair|0 )
+\     dup 0= ABORT" Cannot relink port that is not present"
+\     @ cell+ !  ( )
+\   ;m
+\
+\   :m unlink ( target gp -- )
+\     this >slot ( *pair|0 )
+\     ?dup IF
+\       dup @ @ ( *pair next-pair )
+\       swap !  ( )
+\     THEN ;m
+\ end-class graph-ports
 
 
 \ Values =====================================================================
@@ -345,31 +345,26 @@ end-class graph-ports
 \ stacks during execution. They don't even need to be cell-sized, especially on
 \ targets like a 6502 where most instructions actually work on bytes rather than
 \ 16-bit cells, and we want to keep track of where both halves of a cell are.
-interface
-  inst-value consumers  \ A graph-ports object holding all the consuming nodes.
-
-  m: ( node -- ) graph-ports heap-new [to-inst] consumers ;m
-  overrides construct
-
-  selector value? ( node -- ? ) \ True for a value node, false for an operation.
-end-interface data-node
-
-object class
-  :m literal? false ;m
-
-  data-node implementation
-  m: true ;m overrides value?
-end-class value-descriptor
-
-\ Literals have their value, of course.
-value-descriptor class
-  cell% field the-value
-  m: true ;m overrides literal?
-end-class litvalue
-
-\ Opaque values are simply stubs.
-value-descriptor class
-end-class opaque-value
+\ interface
+\   selector value? ( node -- ? ) \ True for a value node, false for an operation.
+\ end-interface data-node
+\
+\ object class
+\   :m literal? false ;m
+\
+\   data-node implementation
+\   m: true ;m overrides value?
+\ end-class value-descriptor
+\
+\ \ Literals have their value, of course.
+\ value-descriptor class
+\   cell% field the-value
+\   m: true ;m overrides literal?
+\ end-class litvalue
+\
+\ \ Opaque values are simply stubs.
+\ value-descriptor class
+\ end-class opaque-value
 
 
 \ Targets can define their own, but I'll leave that for later. It's strictly
@@ -396,13 +391,13 @@ end-class opaque-value
 \ really known! The initial graph is fully abstract, and it's only reified into
 \ a linear sequence
 
-object class
-  selector linearize    \ FIXME: What's the signature for this?
-  selector assemble     \ FIXME: What's the signature for this?
-
-  data-node implementation
-  m: false ;m overrides value?
-end-class abs-operation
+\ object class
+\   selector linearize    \ FIXME: What's the signature for this?
+\   selector assemble     \ FIXME: What's the signature for this?
+\
+\   data-node implementation
+\   m: false ;m overrides value?
+\ end-class abs-operation
 
 
 
@@ -413,114 +408,111 @@ end-class abs-operation
 \ inputs.
 
 \ The operator for @ as a PoC.
-abs-operation class
-  inst-value input
-  m: ( comp-state op -- )
-    data-stack popx [to-inst] input
-  ;m overrides construct
-
-  \ During linearization, any input that's in the wrong form must be adjusted,
-  \ by wrapping it with a new operation that does the right thing.
-  \ TODO: Implement this! It's platform-specific.
-  m: ( ... op -- )
-    \ Needs to resolve the inputs into something it can actually implement.
-end-class op-@
+\ abs-operation class
+\   inst-value input
+\   m: ( comp-state op -- )
+\     data-stack popx [to-inst] input
+\   ;m overrides construct
+\
+\   \ During linearization, any input that's in the wrong form must be adjusted,
+\   \ by wrapping it with a new operation that does the right thing.
+\   \ TODO: Implement this! It's platform-specific.
+\   m: ( ... op -- )
+\     \ Needs to resolve the inputs into something it can actually implement.
+\ end-class op-@
 
 
 \ Generic 2-input, 0-output shape of operation.
-abs-operation class
-  inst-value nos
-  inst-value tos
-  m: ( comp-state op -- )
-    dup data-stack popx [to-inst] tos
-        data-stack popx [to-inst] nos
-  ;m overrides construct
-
-  m: ( ... op -- )
-    \ Needs to resolve the inputs into something it can actually implement.
-end-class op-2:0
-
-
-
+\ abs-operation class
+\   inst-value nos
+\   inst-value tos
+\   m: ( comp-state op -- )
+\     dup data-stack popx [to-inst] tos
+\         data-stack popx [to-inst] nos
+\   ;m overrides construct
+\
+\   m: ( ... op -- )
+\     \ Needs to resolve the inputs into something it can actually implement.
+\ end-class op-2:0
 
 
 
 \ Compiler state =============================================================
 \ Bookkeeping state for the compiler when compiling a non-primitive.
 
-8 CONSTANT /comp-stacking
-object class
-  cell% inst-var hw-offset
-  cell% inst-var stack
-  m: ( stack -- )
-    \ Allocate /comp-stacking cells in both directions.
-    /comp-stacking 2* cells allocate throw
-    \ Then point into the middle
-    /comp-stacking cells +    ( 'tos )
-    stack !
-    0 hw-offset !
-  ;m overrides construct
-
-  \ Gets the *pointer* to the value descriptor at the given depth on this stack.
-  \ The depth is relative to the current notional stack pointer, not the
-  \ hardware offset.
-  :m at ( depth stack -- 'value-descriptor )
-    cells stack @ + ;m
-
-  :m pickx ( depth stack -- value-descriptor )
-    this at @ ;m
-
-  :m popx ( stack -- value-descriptor )
-    0 this pickx   cell stack +! ;m
-
-  :m pushx ( value-descriptor stack -- )
-    -1 cells stack +!   0 this at ! ;m
-end-class comp-stack
-
-?stack-clear
-object class
-  inst-value data-stack
-  inst-value return-stack
-  inst-value literal-pool    \ Linked list of literals in the pool.
-
-  :noname ( cs -- )
-    comp-stack heap-new [to-inst] data-stack
-    comp-stack heap-new [to-inst] return-stack
-    0 [to-inst] literal-pool
-  ; overrides construct
-end-class comp-state
-
-?stack-clear
-
-\ Locations ==================================================================
-\ These track the various places a value can live, and point to their value.
-object class
-  cell% field loc-contents \ Pointer to the Value object.
-  selector register? ( loc -- ? )
-end-class location
-
-?stack-clear
-
-location class
-  double% field reg-operand
-  :noname ( loc -- ? ) true ; overrides register?
-
-  :noname ( operand loc -- ) reg-operand 2! ; overrides construct
-end-class register
-
-?stack-clear
-\ : new-lr ( -- loc ) lr register heap-new ;
-
-\ The offset is in cells, where 0 is TOS at the start of a non-primitive, and
-\ 1 represents NOS. Negative values are those added to the stack later. The
-\ compiler also keeps track of the stack pointer as the same kind of offset.
-\ Therefore the true location in memory is actually (offset - sp) cells from
-\ the hardware SP.
-location class
-  cell% field offset
-end-class abs-stacked
-
-abs-stacked class   end-class stacked
-abs-stacked class   end-class return-stacked
-
-?stack-clear
+\ 8 CONSTANT /comp-stacking
+\ object class
+\   cell% inst-var hw-offset
+\   cell% inst-var stack
+\   m: ( stack -- )
+\     \ Allocate /comp-stacking cells in both directions.
+\     /comp-stacking 2* cells allocate throw
+\     \ Then point into the middle
+\     /comp-stacking cells +    ( 'tos )
+\     stack !
+\     0 hw-offset !
+\   ;m overrides construct
+\
+\   \ Gets the *pointer* to the value descriptor at the given depth on this stack.
+\   \ The depth is relative to the current notional stack pointer, not the
+\   \ hardware offset.
+\   :m at ( depth stack -- 'value-descriptor )
+\     cells stack @ + ;m
+\
+\   :m pickx ( depth stack -- value-descriptor )
+\     this at @ ;m
+\
+\   :m popx ( stack -- value-descriptor )
+\     0 this pickx   cell stack +! ;m
+\
+\   :m pushx ( value-descriptor stack -- )
+\     -1 cells stack +!   0 this at ! ;m
+\ end-class comp-stack
+\
+\ ?stack-clear
+\ object class
+\   inst-value data-stack
+\   inst-value return-stack
+\   inst-value literal-pool    \ Linked list of literals in the pool.
+\
+\   :noname ( cs -- )
+\     comp-stack heap-new [to-inst] data-stack
+\     comp-stack heap-new [to-inst] return-stack
+\     0 [to-inst] literal-pool
+\   ; overrides construct
+\ end-class comp-state
+\
+\ ?stack-clear
+\
+\ \ Locations ==================================================================
+\ \ These track the various places a value can live, and point to their value.
+\ object class
+\   cell% field loc-contents \ Pointer to the Value object.
+\   selector register? ( loc -- ? )
+\ end-class location
+\
+\ ?stack-clear
+\
+\ location class
+\   double% field reg-operand
+\   :noname ( loc -- ? ) true ; overrides register?
+\
+\   :noname ( operand loc -- ) reg-operand 2! ; overrides construct
+\ end-class register
+\
+\ ?stack-clear
+\ \ : new-lr ( -- loc ) lr register heap-new ;
+\
+\ \ The offset is in cells, where 0 is TOS at the start of a non-primitive, and
+\ \ 1 represents NOS. Negative values are those added to the stack later. The
+\ \ compiler also keeps track of the stack pointer as the same kind of offset.
+\ \ Therefore the true location in memory is actually (offset - sp) cells from
+\ \ the hardware SP.
+\ location class
+\   cell% field offset
+\ end-class abs-stacked
+\
+\ abs-stacked class   end-class stacked
+\ abs-stacked class   end-class return-stacked
+\
+\ ?stack-clear

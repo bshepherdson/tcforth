@@ -9,6 +9,7 @@ host REQUIRE ../host/helpers.ft
 host REQUIRE model.ft
 host REQUIRE ../host/dictionary.ft
 host REQUIRE ../host/mirrors.ft
+host REQUIRE ../host/threaded/pfas.ft
 
 \ Now we have what we need to metacompile the CODE definitions at the heart of
 \ the new kernel.

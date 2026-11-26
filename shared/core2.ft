@@ -79,7 +79,7 @@ host definitions
   \ Step 1: Change the target code field to point to the does-code
   \ which is found in mirror-CONSTANT's t-does field.
   \ t-does is 0 for CREATEd words without TARGET DOES>, eg. VARIABLE.
-  dup mirror>t-does @   ?dup IF 'mirror @ mirror>txt @   !dodoes THEN  ( mirror-CONSTANT )
+  dup mirror>t-does @   ?dup IF 'mirror @ mirror>record @   !dodoes THEN  ( mirror-CONSTANT )
   \ Step 2: Change the newest 'mirror word's interp-xt to mirror-CONSTANT's
   \ h-does field.
   mirror>h-does @   'mirror @ mirror>interp ! ( ) ;
@@ -117,9 +117,9 @@ host definitions
   \ up the target xt, and convert to a target body. We compile code into the new
   \ nameless definition here so that the user-facing HOST ACTS: ... DOES> ... ;
   \ expects ( target-body ) on the stack as normal.
-  ['] >mirror compile,    ['] @ compile, ( mirror-body )
-  ['] mirror>txt compile, ['] @ compile, ( target-xt )
-  ['] t>body compile,                    ( target-body )
+  ['] >mirror compile,       ['] @ compile, ( mirror-body )
+  ['] mirror>record compile, ['] @ compile, ( target-xt )
+  ['] t>body compile,                       ( target-body )
   \ Now we're ready to continue compiling the tail of the definition.
 ; IMMEDIATE
 
@@ -138,7 +138,8 @@ target :F VALUE ( x "name" --    X: -- x ) CREATE , DOES> @ ;
    host acts: create tdata, DOES> tdata@ ;
 
 target :F DEFER ( "name" --    X: ... -- ... ) CREATE ['] noop , DOES> @ execute ;
-  host acts: create [T'] noop tdata, DOES> tdata@ execute ;
+  host acts: create [T'] noop tdata,
+    DOES> 1 ABORT" Can't call target-deferred word on the host" ;
 
 target : DEFER@ ( xt1 -- xt2 ) >body @ ;
   host acts: t>body tdata@ ;
@@ -150,7 +151,7 @@ target :F IS ( I: xt "name" --    C: "name" --   X: xt -- )
     state @ IF
       ' postpone literal postpone defer! ELSE ' defer! THEN ; IMMEDIATE
   host acts:
-    T' state @ IF tliteral [tcompile] defer! ELSE t>body tdata! THEN ; IMPERATIVE-BOTH
+    T' state @ IF txt-literal [tcompile] defer! ELSE t>body tdata! THEN ; IMPERATIVE-BOTH
 
 target :F ACTION-OF ( "name" -- xt )
   state @ IF ' postpone literal defer@ ELSE ' defer@ THEN ; IMMEDIATE
@@ -158,13 +159,15 @@ target :F ACTION-OF ( "name" -- xt )
 target :F TO ( I: x "name" --    C: "name" --   X: x -- )
     ' >body   state @ IF postpone LITERAL postpone ! ELSE ! THEN ; IMMEDIATE
   host acts:
-    state @ IF T' t>body tliteral   [tcompile] !   cr
+    T' t>body   state @ IF
+      tliteral   [tcompile] !   cr
     ELSE
-      T' t>body tdata! THEN ; IMPERATIVE-BOTH
+      tdata!
+    THEN ; IMPERATIVE-BOTH
 
 target :F ['] ( C: "name" --    X: -- xt )
     parse-name (find) drop postpone literal ; IMMEDIATE
-  host acts: T' tliteral ; IMPERATIVE
+  host acts: T' txt-literal ; IMPERATIVE
 
 
 \ DO LOOPs ===================================================================

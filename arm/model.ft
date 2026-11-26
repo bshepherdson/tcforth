@@ -155,6 +155,10 @@ data-indirect? [IF]
 \ cell [LIT|x] pattern.
 : tliteral ( x --    X: -- x ) lit tcompile,   tcode, ;
 
+\ Compile a literal *xt*. This is passed a host-side record address.
+\ For a vanilla threaded-code target, this is just tliteral.
+: txt-literal ( record --   X: -- xt ) tliteral ;
+
 \ For ARM the code field is always one instruction = 1 cell.
 : t>pfa ( t-xt -- pf-slot ) tcell+ ;
 

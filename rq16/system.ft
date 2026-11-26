@@ -5,6 +5,7 @@ REQUIRE assembler.ft
 host REQUIRE model.ft                      \ Machine-specific model words
 host REQUIRE ../host/dictionary.ft
 host REQUIRE ../host/mirrors.ft
+host REQUIRE ../host/threaded/pfas.ft
 
 ?stack-clear
 

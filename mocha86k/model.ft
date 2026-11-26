@@ -13,6 +13,8 @@
 \ Standard dictionary headers: link, length+immediate+hidden word, len words of
 \ name, code field.
 
+\ "Records" in the mirror>record field are just the target xt.
+
 \ This is a little surprising, but it makes sense when you think deeper:
 \ NATIVE HERE pushes the Host's dictionary pointer.
 \ HOST   HERE pushes the Target's dictionary pointer
@@ -50,7 +52,7 @@ $deadbeef # pc setl, \ Forcing an unsigned-long jump. Target will get adjusted.
 : pushrsp, ( rhs -- ) -[j]      setl, ;
 : poprsp,  ( lhs -- ) [j]+ swap setl, ;
 
-: tcompile,  ( xt -- )      t, ;
+: tcompile,  ( record=xt -- )      t, ;
 : tdecompile ( slot -- xt ) t@ ;
 
 \ There's no longword-alignment on Mocha 86k, so alignment is a no-op.
@@ -116,7 +118,7 @@ VARIABLE 'EXIT   \ These get populated later.
 
 : EXIT, ( -- ) 'EXIT @ tcompile, ;
 
-: DOES, ( -- xt-does )
+: DOES, ( -- does-record )
   '(DOES>) @ t,   'EXIT @ t,
   here
   \ 5w 11c total
@@ -158,18 +160,22 @@ label DOSTRING
   dup tc,
   ( c-addr u ) BEGIN ?dup WHILE 1- >R   dup c@ tc,   1+ R> REPEAT drop ;
 
-\ Overwrites the code field (address) of the word at word-xt to point to the
-\ ;CODE or DOES> at does-xt.
-\ On DTC Mocha 86k this compiles JSRL does-xt as a lit_ul, so three words:
-\ $1000 oooo ooss ssss with o=$05 and s=$3b: $817b + does-xt
-: !dodoes ( does-xt word-xt -- ) $817b over tc!   tchar+ t! ;
+\ Overwrites the code field (address) of the word at word-record to point to the
+\ ;CODE or DOES> at does-record. The records are target xts on this machine.
+\ On DTC Mocha 86k this compiles JSRL does-record as a lit_ul, so three words:
+\ $1000 oooo ooss ssss with o=$05 and s=$3b: $817b + does-record
+: !dodoes ( does-record word-record -- ) $817b over tc!   tchar+ t! ;
 
 \ Compile a literal. This is in the model because eg. STC doesn't use the two-
 \ cell [LIT|x] pattern.
 : tliteral ( x --    X: -- x ) lit tcompile,   t, ;
 
+\ Compile a literal *xt*. This is passed a host-side record address.
+\ For a vanilla threaded-code target, this is just tliteral.
+: txt-literal ( record --   X: -- txt ) tliteral ;
+
 \ 3 words in the code field of a CREATEd word.
-: t>body ( target-xt -- target-body ) 3 + ;
+: t>pfa ( target-record -- target-body ) 3 + ;
 
 
 $10000 CONSTANT rp0

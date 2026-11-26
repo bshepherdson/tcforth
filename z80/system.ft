@@ -6,6 +6,7 @@ REQUIRE assembler.ft                 \ Z80 assembler
 host REQUIRE model.ft                \ Add the DCPU-16 model words
 host REQUIRE ../host/dictionary.ft
 host REQUIRE ../host/mirrors.ft
+host REQUIRE ../host/threaded/pfas.ft
 
 ?stack-clear
 

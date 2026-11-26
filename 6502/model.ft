@@ -221,6 +221,10 @@ VARIABLE '(DOES>)
 \ Inlining it is 10B 16c also but without overhead.
 : tliteral ( x --   X: -- x ) lit, ;
 
+\ Compile a literal *xt*. This is passed a host-side record address.
+\ For a vanilla threaded-code target, this is just tliteral.
+: txt-literal ( record --   X: -- txt ) tliteral ;
+
 \ The codeword is 3 bytes wide.
 : t>pfa ( target-xt -- target-body ) 3 + ;
 

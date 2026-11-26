@@ -1,0 +1,28 @@
+\ Parameter fields
+\ ================
+\ Target-agnostic logic for parameter fields in **compiled code**.
+
+\ NOTE: Targets should include either this or the threaded code counterpart
+\ immediately after host/mirrors.ft.
+
+\ Similarly to dictionary headers, a Forth definition has a payload, known as
+\ its **parameter field**. For a `CREATE`d definition this is where the data
+\ owned by the definition lives.
+\ In threaded code, it's the Forth thread for a `:` definition (nonprimitive).
+\ However in compiled code, the code and data spaces are always separated, and
+\ CREATEd words often don't have their own xt and proper entry point.
+\ Instead, CREATEd words are compiled as a literal for their address, plus a
+\ call to their `DOES>` code if present. If the xt of the CREATEd word is taken,
+\ then it does need a small slice of code of its own, but that's handled by
+\ the compiler.
+
+\ For our purposes here, the "record" of each target word has a `rec.body` slot
+\ which directly holds its PFA.
+: t>body  ( record -- body ) rec.body @ ;
+
+\ Called by TCREATE. Does not compile anything, since the target doesn't need
+\ to know how to get from the CREATEd word's code to its parameter field.
+\ Instead, we just record the current compiled-data-space pointer into the
+\ body of the record just created.
+: t,pfa ( -- )
+  compiled-data-space @   'mirror @ mirror>record @ rec.body ! ;

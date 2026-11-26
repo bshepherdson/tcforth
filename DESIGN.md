@@ -391,7 +391,7 @@ full of `host definitions`; see below for the Target-side model.
       arithmetic for relative distances.
 - `!dest ( dest slot -- )` gets the branch target and the location of the
   branch offset.
-- `t>body` is given a Target xt for a `CREATE`d word and should return its
+- `t>body` is given a Target record for a `CREATE`d word and should return its
   parameter field address. For ITC that's `tcell+`; for DTC it depends on the
   size of the code field.
 - Define `rp0` and `sp0`, constants for the starting stacks.

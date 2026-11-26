@@ -193,21 +193,25 @@ label DOSTRING
   dup tc,
   ( c-addr u ) BEGIN ?dup WHILE 1- >R   dup c@ tc,   1+ R> REPEAT drop ;
 
-\ Overwrites the code field (address) of the word at word-xt to point to the
-\ ;CODE or DOES> at does-xt.
-\ On DTC Z80, word-xt points to a CALL, so the address needs to be adjusted.
-\ It's pointing at the CALL opcode, not the address.
-: !dodoes ( does-xt word-xt -- ) 1+ w! ;
+\ Overwrites the code field (address) of the word at word-record to point to
+\ the ;CODE or DOES> at does-record.
+\ On DTC Z80, word-record is a target xt, which points to a CALL, so the address
+\ needs to be adjusted one byte later.
+: !dodoes ( does-record word-record -- ) 1+ w! ;
 
 
 \ Compile a literal. This is in the model because eg. STC doesn't use the two-
 \ cell [LIT|x] pattern.
 : tliteral ( x --    X: -- x ) lit tcompile,   t, ;
 
+\ Compile a literal *xt*. This is passed a host-side record address.
+\ For a vanilla threaded-code target, this is just tliteral.
+: txt-literal ( record --   X: -- txt ) tliteral ;
+
 : ,dest ( dest -- ) t, ;
 : !dest ( dest slot -- ) t! ;
 
-: t>body ( target-xt -- target-body ) 3 tchars + ;
+: t>body ( record -- target-body ) 3 tchars + ;
 
 
 \ $ff58 and up is reserved.

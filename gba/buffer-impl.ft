@@ -7,16 +7,16 @@ REQUIRE ../host/compiler/buffered.ft
 :noname ( bufnode -- )
   thumb
   code-space @   over caller>slot !   \ Save the location of the branch.
-  caller>t-xt @ bl,
+  caller>record @ record>txt   bl,
 ; IS assemble-caller
 
 \ Forward refs and resolution
 \ The `token` is the caller-bufnode.
 :noname ( -- token ) $0800fad8 call, ; IS forward-ref
-:noname ( token real-t-xt -- )
-  swap 2dup caller>t-xt !   \ Set the real target xt  ( real-t-xt token )
+:noname ( token real-record -- )
+  swap 2dup caller>record !   \ Set the real target xt  ( real-record token )
   \ And if it's already compiled, update the slot.
-  caller>slot @ dup IF ( real-t-xt branch-loc )
+  caller>slot @ dup IF ( real-record branch-loc )
     swap 1 invert and resolve-to ( )
   ELSE 2drop THEN ; IS resolve-ref
 

@@ -582,6 +582,11 @@ code UM/MOD ( ulo uhi udiv -- ur uq )
     wh  zp rol,
     w2l zp rol,
     w2h zp rol,
+    \ The remainder can briefly need a 17th bit (when the divisor is >= $8000).
+    \ That bit is in C now, so save it in W3_hi before SEC clobbers it.
+    0 #    lda,
+    acc    rol,
+    w3h zp sta,
 
     \ Check remainder U< divisor by subtracting remainder - divisor.
     \ If C is set (no borrow) then we have remainder U>= divisor and must
@@ -592,6 +597,12 @@ code UM/MOD ( ulo uhi udiv -- ur uq )
     w3l zp   sta, \ Save the low byte in W3_lo
     w2h zp   lda,
     1   zp,x sbc,
+    \ With the 17th bit set the remainder is certainly U>= the divisor, even
+    \ though the 16-bit subtraction borrowed; its result is still correct.
+    \ So if C is clear, copy that 17th bit into C. LSR doesn't touch A.
+    cc? if,
+      w3h zp lsr,
+    then,
     cs? if,
       \ We've already got remainder - divisor! hi byte in A, lo in W3_lo
       \ Store that properly in W2, then set low bit of the quotient (W).

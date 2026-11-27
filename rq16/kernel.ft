@@ -391,16 +391,18 @@ code UM/MOD ( ulo uhi udiv -- ur uq )
   16 # r2 mov,     \ r2 = bit counter
 
   label UM/MOD-loop
-    \ Shift r0:r1 left as a 32-bit value.
-    1 # r0 lsl,   \ hi first
-    1 # r1 lsl,   \ then lo
-    fwd bcc,
-      1 # r0 add, \ Add 1 to hi if we shifted out ie. carry set from lo.
-    resolve
+    \ Shift r0:r1 left as a 32-bit value. The remainder in r0 can briefly need
+    \ a 17th bit (when the divisor is >= $8000), so that bit is kept in C.
+    1 # r1 lsl,      \ lo first: C gets the bit shifted out
+    r0 r0 r0 adc,    \ hi = 2*hi + C; C is now the 17th bit of the remainder
 
-    \ Now check if the divisor (TOS) is unsigned-greater than the remainder (r0)
+    \ With the 17th bit set, the remainder is certainly >= the divisor.
+    fwd bcs,         \ So skip straight to the subtraction.
+    \ Otherwise check if the divisor (TOS) is unsigned-greater than the
+    \ remainder (r0)
     r0 tos cmp,
     fwd bhi,    \ Jump ahead if unsigned greater.
+    swap resolve     \ The bcs lands here
       \ So here the divisor TOS is <= the remainder r0.
       \ That is, our remainder is too big. So we subtract the divisor from the
       \ remainder, and make the low bit of the quotient a 1.

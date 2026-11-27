@@ -125,6 +125,11 @@ target : UDM* ( l1 h1 u2 -- l3=l1*u2_lo h3=l1*u2_hi_+_h1*u2_lo )
   R> + ;
 host [THEN]
 
+\ And the reverse, for targets that only have UDM* in CODE.
+host <T'> UM* 0= [IF]
+target : UM* ( u1 u2 -- ud ) 0 swap UDM* ;
+host [THEN]
+
 \ TODO: Implement debugging helpers.
 \ PORT: Can I make the debugging helpers portable too? I think they can at least
 \ be threading model portable.

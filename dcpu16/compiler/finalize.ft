@@ -14,6 +14,7 @@ target definitions
 : main ( -- )
   boot
   run-test-suite
+  \ benchmark-suite
   BEGIN AGAIN ;
 
 host T' main   entry-point tcode-xt!

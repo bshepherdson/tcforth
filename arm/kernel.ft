@@ -382,16 +382,16 @@ code UM/MOD ( ulo uhi udiv -- ur uq )
   32 # r2 mov,     \ r2 = bit counter
 
   label UM/MOD-loop
-    \ Shift r0:r1 left as a 64-bit value.
-    r0  1 # lsl r0   mov,  \ hi first
-    r1  1 # lsl r1 S mov,  \ then lo, with flags: C gets the last bit shifted out
-    cs? 1 # r0  r0   add,  \ And a 1 is added to hi if that bit was a 1.
+    \ Shift r0:r1 left as a 64-bit value. The remainder in r0 can briefly need
+    \ a 33rd bit (when the divisor is >= $80000000), so that bit is kept in C.
+    r1  1 # lsl r1 S mov,  \ lo first, with flags: C gets the bit shifted out
+    r0  r0  r0     S adc,  \ hi = 2*hi + C; C is now the 33rd bit of the remainder
 
-    \ Now if our remainder (r0) is unsigned-higher than the divisor (TOS)
-    \ we can divide once: subtract divisor from remainder, add a 1 bit to the
-    \ quotient.
-    tos r0 cmp,        \ Checking remainder/r0 - divisor/TOS
-    cs? tos r0 r0 sub, \ Only do this if it's unsigned higher, ie. remainder < TOS
+    \ Now if our remainder (C:r0) is unsigned-higher-or-same than the divisor
+    \ (TOS) we can divide once: subtract divisor from remainder, add a 1 bit to
+    \ the quotient. With the 33rd bit set it certainly is, and C is already set.
+    cc? tos r0 cmp,    \ Otherwise check remainder/r0 - divisor/TOS: C if r0 >= TOS
+    cs? tos r0 r0 sub, \ Only do this if C:r0 >= TOS
     cs? 1 # r1 r1 orr,
 
     1 # r2 r2 S sub,

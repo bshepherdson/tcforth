@@ -8,7 +8,13 @@ REQUIRE comparisons.ft
 REQUIRE arithmetic.ft
 \ Deliberately skipping parsing.ft since this isn't for interactive Forths.
 REQUIRE rest.ft
-REQUIRE output.ft
+
+host keyboard-output? [IF] target
+  REQUIRE output.ft
+  : ?test-suite-output ( -- ) test-suite-output ;
+host [ELSE] target
+  : ?test-suite-output ( -- ) ;
+host [THEN] target
 
 S" Tests complete" STRING "complete"
 
@@ -19,4 +25,4 @@ S" Tests complete" STRING "complete"
   test-suite-comparisons
   test-suite-arithmetic
   test-suite-rest
-  test-suite-output ;
+  ?test-suite-output ;

@@ -3,7 +3,7 @@
 \ Setting up three background tiles: solid blocks that are transparent, red
 \ and green.
 
-host REQUIRE display.ft
+host REQUIRE lib/display.ft
 target REQUIRE ../../test_cmp/suite.ft
 
 target definitions

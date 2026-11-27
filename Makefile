@@ -100,6 +100,17 @@ test-dcpu16-nc.bin: $(HOST_SRCS) dcpu16/*.ft dcpu16/**/*.ft exp/*.ft test_cmp/*.
 test-dcpu16-nc: test-dcpu16-nc.bin FORCE
 	$(EMULATOR) -turbo -disk $(DCPU_DISK) -script test-cmp.dcs $<
 
+
+bench-dcpu16-nc.bin: $(HOST_SRCS) dcpu16/*.ft dcpu16/**/*.ft exp/*.ft bench/*.ft
+	$(FORTH) dcpu16/compiler/preamble.ft \
+		dcpu16/compiler/system.ft \
+		-e 'host definitions :noname S" $@" ; IS tcforth-output' \
+		bench/suite.ft \
+		dcpu16/compiler/finalize.ft -e 'bye'
+
+bench-dcpu16-nc: bench-dcpu16-nc.bin FORCE
+	$(EMULATOR) -turbo -disk $(DCPU_DISK) $<
+
 # Risque-16 ==================================================================
 # My RISC-style, Thumb-inspired "competitor" in the DCPU cinematic universe.
 forth-rq16.bin: $(HOST_SRCS) rq16/*.ft dcpu16/*.ft

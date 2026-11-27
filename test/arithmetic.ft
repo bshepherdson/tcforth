@@ -76,3 +76,24 @@ T{   7   3  /MOD ->   1   2 }T
 T{  -7   3  /MOD ->  -1  -2 }T
 T{   7  -3  /MOD ->   1  -2 }T
 T{  -7  -3  /MOD ->  -1   2 }T
+
+\ UM/MOD, S>D, UDM* ==========================================================
+T{ 7 0 2 UM/MOD            -> 1 3          }T
+T{ 0 1 2 UM/MOD            -> 0 MSB        }T
+T{ 1S 1 2 UM/MOD           -> 1 1S         }T
+\ Largest dividend for the largest divisor: the quotient still fits.
+T{ 1S 1S 1- 1S UM/MOD      -> 1S 1- 1S     }T
+\ Divisor with the top bit set, remainder needing the full cell.
+T{ 0 MSB MSB 1+ UM/MOD     -> 2 1S 1-      }T
+
+T{ 5 S>D                   -> 5 0          }T
+T{ -5 S>D                  -> -5 -1        }T
+
+T{ 3 5 UM*                 -> 15 0         }T
+\ The high cell needs the cross terms and carries of the full product.
+T{ 1S 2 UM*                -> 1S 1- 1      }T
+T{ MSB 2 UM*               -> 0 1          }T
+T{ 1S 1S UM*               -> 1 1S 1-      }T
+
+T{ 3 4 5 UDM*              -> 15 20        }T
+T{ 1S 0 2 UDM*             -> 1S 1- 1      }T

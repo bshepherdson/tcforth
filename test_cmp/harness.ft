@@ -13,10 +13,12 @@ DEFER emit-fail   ( c-addr u -- )
 DEFER suite-start ( c-addr u -- )
 DEFER suite-done  ( -- )
 
-:noname $2e emit ; IS emit-ok     \ Printing a . is the default.
-:noname type cr ;  IS emit-fail   \ Print the message by default.
-' type             IS suite-start \ Print the suite's name first
-' cr               IS suite-done  \ And a CR after it
+host keyboard-output? [IF] target
+  :noname $2e emit ; IS emit-ok     \ Printing a . is the default.
+  :noname type cr ;  IS emit-fail   \ Print the message by default.
+  ' type             IS suite-start \ Print the suite's name first
+  ' cr               IS suite-done  \ And a CR after it
+host [THEN] target
 
 \ Error handlers
 : error error-xt @ execute ;
@@ -30,7 +32,7 @@ DEFER suite-done  ( -- )
       DO drop LOOP THEN ;
 
 \ TODO: Better error reporting?
-: error1 type ( source type ) cr   empty-stack ;
+: error1   emit-fail   empty-stack ;
 
 \ Test words
 : T{ depth start-depth ! ;

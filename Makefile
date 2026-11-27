@@ -68,7 +68,7 @@ test_single.disk: test/*.ft
 
 test_multi.disk: test/*.ft
 	cat test/harness.ft test/basics.ft test/comparisons.ft test/arithmetic.ft \
-		test/parsing.ft test/rest.ft $(MULTITASKING_TESTS) test/end.ft > test_multi.disk
+		test/parsing.ft test/rest.ft test/output.ft $(MULTITASKING_TESTS) test/end.ft > test_multi.disk
 
 test-dcpu16: forth-dcpu16.bin test_multi.disk test.dcs FORCE
 	$(EMULATOR) -turbo -disk test_multi.disk -script test.dcs $<

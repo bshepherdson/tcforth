@@ -1,0 +1,111 @@
+\ Pictured numeric output, and the double-cell arithmetic it relies on.
+\ These are written to be independent of the cell width: anything whose text
+\ depends on the cell size is checked by length and characters, using #BITS.
+DECIMAL
+
+\ Helpers ====================================================================
+\ String equality, since targets don't have COMPARE.
+: STR= ( c-addr1 u1 c-addr2 u2 -- ? )
+  rot over <> IF drop 2drop 0 EXIT THEN ( a1 a2 u )
+  -1 swap ?dup IF 0 DO ( a1 a2 flag )   \ No ?DO on the targets.
+    2 pick i chars + c@   2 pick i chars + c@   =   and
+  LOOP THEN nip nip ;
+
+\ True if every character of the string is ch.
+: ALL-CH? ( c-addr u ch -- ? )
+  swap -1 swap ?dup IF 0 DO ( c-addr ch flag )
+    2 pick i chars + c@   2 pick =   and
+  LOOP THEN nip nip ;
+
+\ Number of bits in a cell.
+: #BITS ( -- n ) 0 1S BEGIN dup WHILE 1 rshift swap 1+ swap REPEAT drop ;
+
+\ Format with <# #S #> / (#UHOLD) / (#HOLD) in the given base, restoring BASE.
+: #IN  ( ud base -- c-addr u ) base @ >R base ! <# #S #>  R> base ! ;
+: U#IN ( u base -- c-addr u )  base @ >R base ! (#UHOLD) R> base ! ;
+: N#IN ( n base -- c-addr u )  base @ >R base ! (#HOLD)  R> base ! ;
+
+: #1      ( ud -- c-addr u ) <# # #> ;                  \ A single #
+: PAREN12 ( -- c-addr u ) <# 41 hold 12 0 #S 40 hold #> ; \ "(12)"
+: SIGNED  ( n -- c-addr u ) dup abs 0 <# #S rot sign #> ;
+
+\ Expected strings
+: "0"     S" 0" ;       : "7"     S" 7" ;       : "9"     S" 9" ;
+: "10"    S" 10" ;      : "12345" S" 12345" ;   : "A"     S" A" ;
+: "F"     S" F" ;       : "ABCD"  S" ABCD" ;    : "101"   S" 101" ;
+: "Z"     S" Z" ;       : "100"   S" 100" ;     : "3"     S" 3" ;
+: "(12)"  S" (12)" ;    : "-5"    S" -5" ;      : "5"     S" 5" ;
+: "-1"    S" -1" ;      : "12"    S" 12" ;
+
+\ UM/MOD, S>D, UDM* ==========================================================
+T{ 7 0 2 UM/MOD            -> 1 3          }T
+T{ 0 1 2 UM/MOD            -> 0 MSB        }T
+T{ 1S 1 2 UM/MOD           -> 1 1S         }T
+\ Largest dividend for the largest divisor: the quotient still fits.
+T{ 1S 1S 1- 1S UM/MOD      -> 1S 1- 1S     }T
+\ Divisor with the top bit set, remainder needing the full cell.
+T{ 0 MSB MSB 1+ UM/MOD     -> 2 1S 1-      }T
+
+T{ 5 S>D                   -> 5 0          }T
+T{ -5 S>D                  -> -5 -1        }T
+
+T{ 3 4 5 UDM*              -> 15 20        }T
+T{ 1S 0 2 UDM*             -> 1S 1- 1      }T
+
+\ Single-cell values via <# #S #> =============================================
+T{ 0 0 10 #IN "0" STR=          -> <TRUE> }T
+T{ 7 0 10 #IN "7" STR=          -> <TRUE> }T
+T{ 9 0 10 #IN "9" STR=          -> <TRUE> }T
+T{ 10 0 10 #IN "10" STR=        -> <TRUE> }T
+T{ 12345 0 10 #IN "12345" STR=  -> <TRUE> }T
+
+T{ 9 0 16 #IN "9" STR=          -> <TRUE> }T
+T{ 10 0 16 #IN "A" STR=         -> <TRUE> }T
+T{ 15 0 16 #IN "F" STR=         -> <TRUE> }T
+T{ 16 0 16 #IN "10" STR=        -> <TRUE> }T
+T{ $ABCD 0 16 #IN "ABCD" STR=   -> <TRUE> }T
+
+T{ 5 0 2 #IN "101" STR=         -> <TRUE> }T
+T{ 64 0 8 #IN "100" STR=        -> <TRUE> }T
+T{ 35 0 36 #IN "Z" STR=         -> <TRUE> }T
+
+\ # HOLD SIGN ================================================================
+T{ 123 0 #1 "3" STR=     -> <TRUE> }T
+T{ 123 0 <# #            -> 12 0   }T
+T{ PAREN12 "(12)" STR=   -> <TRUE> }T
+T{ -5 SIGNED "-5" STR=   -> <TRUE> }T
+T{ 5 SIGNED "5" STR=     -> <TRUE> }T
+T{ 0 SIGNED "0" STR=     -> <TRUE> }T
+
+\ Double-cell values =========================================================
+\ A nonzero high cell that is >= BASE is the case that `#` must get right.
+\ 1S 1S in hex: two cells' worth of F.
+T{ 1S 1S 16 #IN NIP                -> #BITS 2 /    }T
+T{ 1S 1S 16 #IN 70 ALL-CH?         -> <TRUE>       }T
+\ $12 in the high cell: "12" then one cell's worth of 0.
+T{ 0 $12 16 #IN NIP                -> #BITS 4 / 2 + }T
+T{ 0 $12 16 #IN DROP 2 "12" STR=   -> <TRUE>       }T
+T{ 0 $12 16 #IN 2 /STRING 48 ALL-CH? -> <TRUE>     }T
+\ A high cell of 1 (< BASE): "1" then zeros, in hex and binary.
+T{ 0 1 16 #IN NIP                  -> #BITS 4 / 1+ }T
+T{ 0 1 16 #IN DROP C@              -> 49           }T
+T{ 0 1 16 #IN 1 /STRING 48 ALL-CH? -> <TRUE>       }T
+T{ 0 1 2 #IN NIP                   -> #BITS 1+     }T
+
+\ U. and . via (#UHOLD) and (#HOLD) ==========================================
+T{ 0 10 U#IN "0" STR=           -> <TRUE>    }T
+T{ 12345 10 U#IN "12345" STR=   -> <TRUE>    }T
+T{ 1S 16 U#IN NIP               -> #BITS 4 / }T
+T{ 1S 16 U#IN 70 ALL-CH?        -> <TRUE>    }T
+
+T{ 0 10 N#IN "0" STR=           -> <TRUE>    }T
+T{ 5 10 N#IN "5" STR=           -> <TRUE>    }T
+T{ -5 10 N#IN "-5" STR=         -> <TRUE>    }T
+T{ -1 16 N#IN "-1" STR=         -> <TRUE>    }T
+\ The most negative number has no positive counterpart: "-8000..." in hex.
+T{ MSB 16 N#IN NIP                 -> #BITS 4 / 1+ }T
+T{ MSB 16 N#IN DROP C@             -> 45           }T
+T{ MSB 16 N#IN 1 /STRING DROP C@   -> 56           }T
+T{ MSB 16 N#IN 2 /STRING 48 ALL-CH? -> <TRUE>      }T
+
+DECIMAL

@@ -13,14 +13,22 @@ target
 
 \ Pictured numeric ouput =====================================================
 VARIABLE (picout)
-: (picout-top) here 64 chars + ;
+
+host has-dictionary? [IF] target
+  \ Interactive targets can use their dictionaries as a scratch space.
+  : (picout-top) here 64 chars + ;
+host [ELSE] target
+  \ Compiled targets need to properly dedicate some RAM.
+  64 chars allot here CONSTANT (picout-top)
+host [THEN] target
+
 : <#   ( -- )    (picout-top) (picout) ! ;
 : HOLD ( c -- )  (picout) @ 1- dup >R c!   R> (picout) ! ;
 : SIGN ( n -- )  0< IF [ host '-' tliteral target ] hold THEN ;
 
 : #    ( ud1 -- ud2 )
-  dup 0 base @ um/mod >R drop ( ud1   R: hi-q )
-  base @ um/mod               ( r lo-q   R: hi-q )
+  0 base @ um/mod >R      ( lo hi-r   R: hi-q )
+  base @ um/mod           ( r lo-q   R: hi-q )
   swap dup 10 < IF
     [ host '0' tliteral target ]
   ELSE

@@ -110,14 +110,16 @@ code UM/MOD ( ulo uhi udiv -- ur uq )
   16 #  rc set, \ C=bit counter
 
   label UM/MOD-loop
-    \ Shift Y:X left as a 32-bit value.
-    1 # ry shl, \ Shift the high side first.
-    1 # rx shl, \ Then the low side. EX holds the shifted-out bit from low!
-    ex  ry bor, \ OR that 1 from ex into high.
+    \ Shift Y:X left as a 32-bit value. The remainder in Y can briefly need a
+    \ 17th bit (when the divisor is > $8000), so that bit is kept in EX.
+    1 # rx shl, \ Shift the low side first. EX holds its shifted-out top bit.
+    ry  ry adx, \ Y = 2Y + that bit. EX is now 1 if Y overflowed (bit 16).
 
-    \ Now check if the divisor (A) is unsigned-greater than the remainder in Y.
+    \ Skip the subtraction only if there's no bit 16 *and* the divisor (A) is
+    \ unsigned-greater than the remainder in Y. (Chained IFs are an AND.)
+    0 # ex ife,
     ry ra ifg,
-      fwd pc set, \ If it is, we can skip ahead.
+      fwd pc set, \ If so, we can skip ahead.
     \ Here the divisor in A is <= the remainder in Y.
     ra  ry sub,   \ Subtract the divisor A from the remainder Y.
     1 # rx bor,   \ And make the low quotient X bit a 1.

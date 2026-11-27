@@ -8,6 +8,7 @@ REQUIRE comparisons.ft
 REQUIRE arithmetic.ft
 \ Deliberately skipping parsing.ft since this isn't for interactive Forths.
 REQUIRE rest.ft
+REQUIRE output.ft
 
 S" Tests complete" STRING "complete"
 
@@ -17,4 +18,5 @@ S" Tests complete" STRING "complete"
   test-suite-basics
   test-suite-comparisons
   test-suite-arithmetic
-  test-suite-rest ;
+  test-suite-rest
+  test-suite-output ;

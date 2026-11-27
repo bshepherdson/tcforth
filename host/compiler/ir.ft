@@ -4,6 +4,16 @@
 \ "From Quads to Graphs: An Intermediate Representation's Journey" 1993
 \ Cliff Click's Thesis in 1995 is a more rigorous treatment.
 
+
+\ XXX: START HERE: Steps towards a much smarter, register-allocating compiler.
+\ - [x] Make it fully buffered, i.e. nothing is compiled until the end
+\   - [x] Requires txt hygiene - not everything has one, mark usages
+\ - [ ] Create benchmarks to compare how large and how fast the DCPU version is
+\ - [ ] Implement the approach from the paper: abstract operations, graph, etc.
+\   - This is a big lift, so cut scope aggressively!
+\   - E.g. first version should use the stack the same way as now
+\ - [ ] Keep evolving the IR so it can support smarter and smarter assembly.
+
 \ High-level =================================================================
 \ - Optimizations are either pessimistic or optimistic. Optimistic are stronger,
 \   since assuming the best and checking the assumptions hold can shake proofs
@@ -77,12 +87,3 @@
 \   incorrect.
 \   - That needs def-use edges, which we don't have yet.
 \   - They're only needed for a global pass, so they can be collected once.
-
-\ FIXME: There's a big red flag! These optimizations etc. are intended for
-\ whole-program optimization! Theoretically we can turn the entire program
-\ into a single colossal inlined block.
-\ I think the best way out of this is to refactor the entire metacompiler in
-\ a self-contained commit that makes the target xt unavailable as a plain value.
-\ We can wrap it with more specific words that (for example) put its value into
-\ a data slot in `IS` or similar - that can be tackled with bookkeeping akin to
-\ the forward references scheme.

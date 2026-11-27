@@ -25,7 +25,7 @@ Forth.
 | [Mocha 86k](https://github.com/bshepherdson/mocha86k) | Mocha 86k | `mocha` | DTC | Working |
 | Apple \]\[      | 6502    | `apple2` | STC? | Planned |
 | Bare metal ARM  | ARM v7  | `arm` | DTC | Working |
-| Gameboy Advance | ARM v7  | `gba`    | DTC? | Planned |
+| Gameboy Advance | ARM v7  | `gba`    | Native | Working |
 
 ### Models
 
@@ -100,6 +100,18 @@ The tokens can be thought of as indexes into an array of primitive operations.
 The advantage of this approach is of course how compact the threads become. The
 downsides are the complex encoding for eg. including a large literal value in a
 thread of bytes; and it tends to be slower than ITC.
+
+#### Native compiler
+
+`host/compiler/*` supports a fully buffered, optimizing compiler. It implicitly
+does *dead code elimination* (aka *tree-shaking*) but that's only the start. I
+want to give it a much smarter engine that can compile efficient native code on
+diverse targets with widely different working models (e.g. RISC load/store vs.
+CISC indirection) and numbers of registers.
+
+Currently I'm maintaining two native compiler targets: DCPU-16 and ARM/Thumb
+for GBA. The compiler development is on DCPU since it's easier to debug.
+
 
 ## Building
 

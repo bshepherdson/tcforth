@@ -26,9 +26,17 @@ REQUIRE ../../host/compiler/buffered.ft
 
 
 \ Literals
+\ Small values (-1 to 30) are normally assembled inline in the opcode, with no
+\ extra word. An addressable literal must be patchable later by `lit!`, so it
+\ is forced into the long form: SET PUSH, [PC++] = $7f01 value.
 :noname ( literal-node -- )
-  code-space @ tcell+   over literal>pool-slot ! \ Always addressable on DCPU.
-  literal>value @   # push set, ; IS assemble-literal
+  dup literal>addressable? @ IF
+    $7f01 tcode,
+    code-space @   over literal>pool-slot !
+    literal>value @ tcode,
+  ELSE
+    literal>value @   # push set,
+  THEN ; IS assemble-literal
 
 
 \ Nonprimitive start and end nodes

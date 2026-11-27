@@ -153,7 +153,10 @@ target :F IS ( I: xt "name" --    C: "name" --   X: xt -- )
   host acts:
     T' state @ IF
       ." HOST IS compiling mode for record " dup hex. cr
-      txt-literal [tcompile] defer!
+      \ The DEFER's body is known now, so compile `body !` like TO does.
+      \ (A DEFER has no xt of its own on a compiled target, so `defer!`
+      \ with a txt-literal can't work there.)
+      t>body tliteral [tcompile] !
     ELSE
       ." HOST IS interpreting mode for record " dup hex. cr
       hex.s cr

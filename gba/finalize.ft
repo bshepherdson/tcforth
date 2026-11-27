@@ -1,9 +1,15 @@
 \ Final file that goes last in the process.
 \ This sets Target's LATEST and DP properly.
-host REQUIRE ../shared/finalizing.ft
 host definitions
 
-data-indirect? [IF] prepare-data-initializers [THEN]
+\ Actually run the compiler to generate code for everything! This must come
+\ before finalizing.ft, which snapshots the initialized data spaces into ROM,
+\ so that the backfilled xts are included in that snapshot.
+drain-all
+backfill-txts
+
+host REQUIRE ../shared/finalizing.ft
+host definitions
 
 \ By this point all the USER variables should be defined. Write the base size
 \ into code space since the startup code needs them.

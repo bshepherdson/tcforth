@@ -74,64 +74,25 @@ code-space @ b,   \ A dummy jump for now that will be adjusted later.
 
 
 \ CREATEd words and DOES> ====================================================
-\ These words need to push their own PFA to the data stack and allow for a
-\ later `!dodoes` that makes them call the `DOES>` code without consuming any
-\ extra space.
-\ The final, post-`!dodoes` form looks like this:
-\ $00: PUSH {tos}
-\ $02: LDR tos, [pc, #2]   $+4 = $06; +2 cells = $0d; AND NOT 2 = $0c = &PFA
-\ $04: LDR r0,  [pc, #0]   $+4 = $08; +0 cells = $08; AND NOT 2 = $08 = &dodoes-xt
-\ $06: BX r0               Jump to the dodoes-xt
-\ $08: dodoes-xt
-\ $0a: ...
-\ $0c: PFA
-\ $0e: ...
-\
-\ So a basic ,dovar compiles the following:
-\ $00: PUSH {tos}
-\ $02: LDR tos, [pc, #2]   $+4 = $06; +2 cells = $0d; AND NOT 2 = $0c = &PFA
-\ $04: BX lr               Returning directly to the caller.
-\ $06: (blank)
-\ $08: (blank)
-\ $0a: (blank)
-\ $0c: PFA
-\ $0e: ...
-\ NOTE: The above PC-relative arithmetic only works if the xt of this code is
-\ word-aligned! So ,dovar checks that, and all xts should be word-aligned, even
-\ though Thumb could support halfword alignment.
-: ,dovar ( -- )
-  code-space @ 3 and ABORT" ,dovar called with unaligned code-space"
-  data-space @ 3 and ABORT" ,dovar called with unaligned data-space"
+\ On a compiled target, CREATEd words have no code field of their own. The
+\ shared compiler (see `call,` in host/compiler/buffered.ft) compiles a use of
+\ a CREATEd word as a literal for its PFA (`rec.body`), plus a call to its
+\ DOES> code (`rec.does-record`) if it has one.
 
-  thumb
-  {{ tos }}      push,
-  2 # pc [+] tos ldr,
-  lr             bx,
+\ Model word that compiles the code field for a CREATEd word without DOES>.
+\ Nothing to compile; see above.
+: ,dovar ( -- ) ;
 
-  3 0 DO 0 asm-half, LOOP
-  \ That leaves the code-space pointer at xt+$0c, which is exactly where the
-  \ following shared host code's call to `t,pfa` will put the PFA.
-;
-
-\ Called from `HOST (DOES>)` to overwrite the code in the word at word-xt,
-\ which was compiled by `,dovar` above, so that it calls the `;CODE` or `DOES>`
-\ at `does-xt` instead.
-\ See above for what the final code looks like.
-: !dodoes ( does-xt word-xt -- )
-  code-space @ >R                     \ Save the current location
-  1 invert and   4 + code-space !     \ Move to the `BX lr` slot ( does-xt )
-  thumb
-  0 # pc [+] r0 ldr,
-  r0            bx,                   ( does-xt )
-  1 or asm-word,                      \ Making sure it's Thumb-safe!
-  R> code-space ! ;
-
+\ Called from `HOST (DOES>)` to attach the `DOES>` code to a CREATEd word.
+\ Just records the link; the compiler generates the call where it's used.
+: !dodoes ( does-record word-record -- )
+  rec.does-record ! ;
 
 \ No inline strings allowed - store them in code space with `STRING`.
 : ,dostring ( c-addr u -- ) 97 throw ;
 
-\ For compiled Thumb the parameter field is always at xt+$c; see `,dovar`.
-: t>pfa ( t-xt -- pf-slot ) 1 invert and   $c + ;
+\ The record holds the PFA directly; see host/compiler/pfas.ft.
+: t>pfa ( record -- target-body ) rec.body @ ;
 
 
 \ For GBA, the tasks start at the top of IWRAM.

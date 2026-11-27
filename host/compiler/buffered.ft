@@ -302,13 +302,18 @@ end-structure
 DEFER assemble-literal ( literal-node -- )
 
 \ Appends a [literal] bufword for the given literal.
-\ Returns the address where the literal value is stored.
+\ Returns the [literal] node itself (not its value field), so callers can set
+\ literal>addressable? and lit! can find literal>pool-slot.
+\ NOTE: allocate doesn't zero memory, so all the fields are explicitly set.
 : <tliteral> ( x -- 'literal   X: -- x )
   [literal] allocate throw
   dup comp+
   buftype-literal      over bufnode>type !
   ['] assemble-literal over bufnode>assemble !
-  literal>value tuck ! ;
+  0                    over literal>instr !
+  0                    over literal>pool-slot !
+  dup literal>addressable? OFF
+  tuck literal>value ! ;
 
 : tliteral ( x --    X: -- x ) <tliteral> drop ;
 
@@ -374,9 +379,12 @@ end-structure
 
 \ Updates this literal's value in the compiled code. It must have a pool-slot
 \ set, so the [literal] record should have the literal>addressable? flag set.
+\ A pool-slot of 0 means the literal's word was never drained (dead code that
+\ drain-all skipped), so there's nothing to update.
 : lit! ( txt 'literal -- )
-  literal>pool-slot @   dup 0= ABORT" Cannot update non-addressable literal"
-  tcode! ;
+  dup literal>addressable? @ 0= ABORT" Cannot update non-addressable literal"
+  literal>pool-slot @   ?dup IF tcode! ELSE
+    ." lit! skipping literal in uncompiled word" cr drop THEN ;
 
 
 \ Compile a literal *xt*. This is passed a host-side record address.

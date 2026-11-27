@@ -219,6 +219,7 @@ label EXECUTE-launchpad   \ We BL to here so the true return address is in LR.
 
 : CODE-BARE   ( "name" -- )
   (TCREATE)
+  code-space @   'mirror @ mirror>record @ rec.txt !
   ." CODE " 'mirror @   dup mirror>mirror-nt @ id. ." at " mirror>record @ record>txt hex. cr ;
 
 : CODE ( "name" -- ) code-bare ;

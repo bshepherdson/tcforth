@@ -61,7 +61,7 @@ host [THEN]
 host data-indirect? [IF]
 \ Copy initialized data ======================================================
 host definitions
-code-space @   0 tcode,   CONSTANT initializers
+tcode-align   code-space @   0 tcode,   CONSTANT initializers
 
 S" Initializers at: " type initializers hex. cr
 

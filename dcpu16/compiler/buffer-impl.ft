@@ -6,6 +6,8 @@ REQUIRE ../../host/compiler/buffered.ft
 \ Call nodes
 :noname ( bufnode -- )
   code-space @ tcell+   over caller>slot ! \ Save the location of the target.
+  ."   Calling record " dup caller>record @   dup hex.
+  ."   at txt " rec.txt @ hex. cr
   caller>record @ record>txt  # jsr, ; IS assemble-caller
 
 \ Forward refs and resolution
@@ -25,6 +27,7 @@ REQUIRE ../../host/compiler/buffered.ft
 
 \ Literals
 :noname ( literal-node -- )
+  code-space @ tcell+   over literal>pool-slot ! \ Always addressable on DCPU.
   literal>value @   # push set, ; IS assemble-literal
 
 

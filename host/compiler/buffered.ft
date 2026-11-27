@@ -40,7 +40,7 @@ host definitions
 \ TODO: This is so intimately part of the compiler that it probably needs to
 \ be moved there and shared? There's nothing target-specific about that.
 begin-structure [record]
-  FIELD: rec.txt
+  FIELD: rec.txt         \ 0 if not yet defined.
   \ FIELD: rec.compile     \ Host xt for compiling this word.
   FIELD: rec.buffered    \ [bufword] for this record, if any.
   FIELD: rec.does-record \ Pointer to the record for the TARGET DOES>
@@ -49,7 +49,7 @@ begin-structure [record]
 end-structure
 
 : init-record ( record -- )
-  -1 over rec.txt !
+  0  over rec.txt !
   0  over rec.buffered !
   0  over rec.does-record !
   0  over rec.body !
@@ -59,12 +59,14 @@ end-structure
   [record] allocate throw
   dup init-record ;
 
-: record-needed! ( record -- )   rec.needs-xt? ON ;
+: xt-needed! ( record -- )
+  ." Record at " dup hex. ." needs an xt" cr
+  rec.needs-xt? ON ;
 : record-needed? ( record -- ? ) rec.needs-xt? @ ;
 
 : record>txt ( record -- txt )
   ." record>txt " dup hex. cr
-  rec.txt @   dup -1 = ABORT" record>txt called during compilation!" ;
+  rec.txt @   dup 0= ABORT" record>txt called during compilation!" ;
 
 
 
@@ -83,14 +85,15 @@ end-structure
 
 \ Begins compilation of a new word. Throws if there is already a word open,
 \ since that indicates a user bug.
-: begin-comp ( -- )
+\ Input is the [record] for this new word. Create one with mk-record if there
+\ isn't one already, e.g. when `DOES,` creates an anonymous nonprimitive.
+: begin-comp ( record -- )
   compiling @ ABORT" Cannot start a new compilation with another open"
   [bufword] allocate throw
   \ Link it to the chain.
-  last-compiled @   over bufword>prev !
-  mk-record ( bufword record )
-  2dup rec.buffered !
-  over bufword>record !
+  last-compiled @   over bufword>prev !  ( record bufword )
+  2dup swap rec.buffered !
+  tuck bufword>record !   ( bufword )
   \ And it is both the most recent compilation and the current one.
   dup last-compiled !
   compiling ! ;
@@ -137,31 +140,48 @@ CREATE node-printers 16 cells allot
 
 
 \ Compiles the entire sequence of nodes until the node>next is 0.
-: drain-nodes ( bufnode -- )
+: drain-nodes ( bufword -- )
   ." =========================================" cr
-  ." Draining node " dup hex. ." at: " code-space @ hex. cr
+  ." Draining bufword " dup hex. ." at: " code-space @ hex. cr
 
   \ Set this word's xt
   code-space @   over bufword>record @ rec.txt !
+  bufword>head @
   BEGIN dup WHILE
     dup .node
     dup drain-node
     bufnode>next @
   REPEAT drop ;
 
+VARIABLE cmp-depth
 
-\ Given a bufword (not just its record), ensure that it has been compiled and
-\ therefore has a nonzero rec.txt.
-: ensure-compiled ( bufword -- )
-  dup bufword>record @ rec.txt @ IF drop EXIT THEN \ Already compiled.
+\ Given a record, ensure that it has been compiled and therefore has a nonzero
+\ rec.txt. If the record has neither a txt nor rec.buffered, that's an error.
+: ensure-compiled ( record -- )
+  dup rec.txt @ IF drop EXIT THEN \ Already compiled.
+
+  cmp-depth @ 2* spaces ." COMPILING START " dup hex.
+    ." buffered at " dup rec.buffered @ hex. cr
+  1 cmp-depth +!
+
+  rec.buffered @  ( bufword )
+  dup 0= ABORT" ensure-compiled got a record with no txt nor buffered compile!?"
+  \ XXX: START HERE: Ah, I understand! records for CREATEd words have neither
+  \ a txt nor a rec.buffered. They should not survive to have a call generated
+  \ for them. Rather a `call,` of a CREATEd word should turn into a literal and
+  \ a call of the does (which does have a buffered compile).
 
   \ Otherwise find all the calls and ensure them too!
   dup bufword>head @ BEGIN dup WHILE ( bufword bufnode )
     dup call? IF dup caller>record @ RECURSE THEN ( bufword bufnode )
     bufnode>next @
   REPEAT drop ( bufword )
+
+  -1 cmp-depth +!
+  cmp-depth @ 2* spaces ." COMPILING SELF  " dup hex. ." at " code-space @ hex. cr
+
   \ Now we can safely compile this node, knowing its callees have real txts.
-  bufword>head @ drain-nodes ;
+  drain-nodes ;
 
 
 \ Drains the entire backlog of buffered words into the real target.
@@ -175,9 +195,14 @@ CREATE node-printers 16 cells allot
   \ a topological sort is necessary as well!
   \ That's tackled dynamically during this pass by doing the actual compilation
   \ in postorder, such that all the callees are compiled before any callers.
+  0 cmp-depth !
+  ." drain-all is compiling all living nonprimitives..." cr cr
+  ." last-compiled is " dup last-compiled @ hex. cr
   last-compiled @ BEGIN ?dup WHILE ( bufword )
-    dup record-needed? IF ( bufword )
-      dup ensure-compiled THEN ( bufword )
+    dup bufword>record @
+    dup record-needed? IF ( bufword record )
+      ensure-compiled
+    ELSE drop THEN ( bufword )
     bufword>prev @
   REPEAT ;
 
@@ -209,9 +234,13 @@ CREATE node-printers 16 cells allot
 
 : !compiling ( -- ) compiling @ 0= ABORT" Cannot comp+ outside a definition" ;
 
+VARIABLE log-nodes
+log-nodes OFF
+
 \ Appends the given node to the current definition.
 : comp+ ( bufnode -- )
   !compiling
+  \ log-nodes @ IF dup .node THEN
   compiling @ bufword>tail @ ?dup IF ( bufnode tail )
     over compiling @ bufword>tail ! ( bufnode tail )
     insert-after ( )
@@ -246,14 +275,6 @@ end-structure
 \ This corresponds to a vanilla `tcompile,` on a non-buffered platform.
 DEFER assemble-caller ( bufnode -- )
 
-: call, ( record -- caller-bufnode )
-  buftype-caller ['] assemble-caller [caller] new-bufnode
-  tuck caller>record ! ;
-
-\ Create and append a node for a call to a given t-xt.
-: tcompile, ( record -- )
-  call, drop ;
-
 \ Forward references =========================================================
 \ Compile a call to a forward ref, returning an opaque cell-sized token.
 DEFER forward-ref ( -- token )
@@ -265,7 +286,10 @@ begin-structure [literal]
   [bufnode] +
   FIELD: literal>value
   FIELD: literal>instr
-  FIELD: literal>pool-slot
+  FIELD: literal>pool-slot    \ The target address of this literal, if any.
+  FIELD: literal>addressable? \ True to force this literal to be addressable.
+  \ Literal target xts need to be addressable so they can be overwritten once
+  \ the xt is actually known, which only happens at the end of compilation.
 end-structure
 
 3 CONSTANT buftype-literal
@@ -288,6 +312,31 @@ DEFER assemble-literal ( literal-node -- )
 
 : tliteral ( x --    X: -- x ) <tliteral> drop ;
 
+
+\ Call constructors ==========================================================
+\ Given the *record* of a word we want to call, compile it.
+\ - A record of 0 is a forward ref, and compiles as a vanilla call.
+\ - A VARIABLE or vanilla CREATEd word without a DOES> is treated as a literal.
+\ - One with a DOES> field is a literal plus a call of the DOES>.
+\ - Otherwise it's a plain [caller] node.
+: call, ( record -- caller-bufnode )
+  dup IF \ Non-zero, so check if it's a CREATEd word.
+    dup rec.body @ IF \ CREATEd word
+      ." Word at record " dup hex. ." is CREATEd, body is " dup rec.body @ hex. cr
+      dup rec.body @ <tliteral> ( record 'literal )
+      swap rec.does-record @ ?dup IF ( 'literal does-record )
+        ."   and a DOES> at " dup hex. cr
+        nip RECURSE THEN ( bufnode )
+      EXIT
+    THEN ( record )
+  THEN ( record )
+
+  buftype-caller ['] assemble-caller [caller] new-bufnode
+  tuck caller>record ! ;
+
+\ Create and append a node for a call to a given t-xt.
+: tcompile, ( record -- )
+  call, drop ;
 
 \ Backfilling target xts =====================================================
 \ This is a list of [ record | token | !-xt | next ] tuples for places that
@@ -321,12 +370,37 @@ end-structure
 : backfill-txts ( -- )
   txt-locations @ BEGIN ?dup WHILE dup <backfill1>   txt.next @ REPEAT ;
 
+\ Updates this literal's value in the compiled code. It must have a pool-slot
+\ set, so the [literal] record should have the literal>addressable? flag set.
+: lit! ( txt 'literal -- )
+  literal>pool-slot @   dup 0= ABORT" Cannot update non-addressable literal"
+  tcode! ;
+
 
 \ Compile a literal *xt*. This is passed a host-side record address.
 \ For a buffered compiler, this creates a [literal] node and adds a backfill
 \ record for it.
 : txt-literal ( record --   X: -- txt )
-  0 <tliteral> ['] ! bookmark-txt ;
+  dup xt-needed!              \ Flag this record as needing a real xt
+  0 <tliteral>   ( record 'literal )
+  dup literal>addressable? ON \ Force target to make this literal addressable.
+  ['] lit! bookmark-txt ;
+
+\ Works like tcode! but explicitly stores the txt of a record, which may not be
+\ defined yet. The backfill process is simply `tcode!` with the given t-addr as
+\ the "token".
+: tcode-xt! ( record t-addr -- )
+  over xt-needed!
+  ['] tcode! bookmark-txt ;
+
+\ Works like tdata, but explicitly stores the txt of a record, which may not be
+\ defined yet. The backfill process is simply `tdata!` with the current
+\ data-space pointer as the address. The value is 0 in the meantime.
+: tdata-xt, ( record -- )
+  dup xt-needed!
+  data-space @
+  0 tdata,
+  ['] tdata! bookmark-txt ;
 
 
 \ Start, end, dodoes nodes ===================================================
@@ -350,6 +424,21 @@ DEFER assemble-dodoes  ( dodoes-bufnode  -- )
   buftype-return  ['] assemble-return  [bufnode] new-bufnode drop ;
 : +dodoes  ( -- )
   buftype-dodoes  ['] assemble-dodoes  [bufnode] new-bufnode drop ;
+
+
+
+\ FIXME: Remove this, it's for debugging.
+2VARIABLE latched-node
+CREATE backed-up 256 allot
+
+: latch-node! ( bufnode size -- )
+  2dup latched-node 2!
+  backed-up swap move ;
+
+: !check-node ( -- )
+  latched-node 2@ backed-up swap 0 DO ( current saved )
+    over i + c@   over i + c@   <> ABORT" diverged"
+  LOOP 2drop ;
 
 
 \ Expressions ================================================================

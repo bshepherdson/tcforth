@@ -47,8 +47,8 @@ VARIABLE embedding-ptr
   ." This is an intro message!" cr
   src-embed 'source-id !    \ embedding!
   embedded-tests embedding-ptr ! \ start of the embedded region
-  [ host T' test-refiller tliteral target ] src-embed refiller !
+  [ host T' test-refiller txt-literal target ] src-embed refiller !
   (quit) ;
 
 host definitions
-T' run-tests   entry-point tcode!
+T' run-tests   entry-point tcode-xt!

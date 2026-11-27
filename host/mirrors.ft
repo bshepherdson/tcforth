@@ -67,9 +67,9 @@ VARIABLE >mirror \ Holds the body address of the mirror currently executing.
 \ The parameter field of a mirror word contains:
 \ Target xt, metainterpreting xt, metacompiling xt, Host DOES> xt, Target DOES> xt
 : mirror ( record "name" -- )
-    ." creating a mirror at " dup hex. cr
+    ." creating a mirror at " dup hex.
     CREATE
-    \ native   dup hex. latest name>string type cr
+    native   ." for " latest name>string type cr
     native here   host 'mirror !
     ( record ) ,   ['] interpX ,   ['] mirror-compile ,
     ['] doesX-blank ,   0 ,

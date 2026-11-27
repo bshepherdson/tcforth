@@ -144,9 +144,12 @@ label DOSTRING
 
 
 
+\ The "record" for a threaded target is the txt.
+: mk-record ( -- record ) code-space @ ;
+
 \ Compiles the code field (address) for a colon declaration.
 \ For DTC that means assembling a JSRL docol.
-: ,docol ( -- ) docol # jsrl, ;
+: ,docol ( record -- ) drop   docol # jsrl, ;
 
 \ Compiles the JSRL DOVAR. This must be encoded as a lit_ul even though DOVAR
 \ fits into a lit_uw. There needs to be room for a 32-bit DOES target.

@@ -23,7 +23,7 @@ host definitions
 \ Compiles code that will itself compile an exit.
 \ Runs while assembling ; for example.
 : EXIT-compile, ( -- )
-  'EXIT @ tliteral   [T'] compile, tcompile, ;
+  'EXIT @ txt-literal   [T'] compile, tcompile, ;
 
 \ Runs during compilation of TARGET : DOES> - compile code into its thread!
 : TDOES,

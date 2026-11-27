@@ -19,7 +19,12 @@ target definitions
   run-test-suite
   BEGIN AGAIN ;
 
-host T' main   entry-point tcode!
+host T' main   entry-point tcode-xt!
 
+\ Actually run the compiler to generate code for everything!
+drain-all
+backfill-txts
+
+." entry-point is at " entry-point tcode@ hex. cr
 
 host tcforth-output dump-forth

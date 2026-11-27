@@ -88,7 +88,7 @@ $8000 # pc set, \ Forcing a two-word jump. The target will be adjusted later.
   \ For a headless target, there's no "this definition" to compile, since e.g.
   \ CONSTANT doesn't run on the target.
   compiling @ IF done-comp THEN
-  begin-comp   compiling @ ( record )
+  mk-record dup begin-comp   ( record )
   +dodoes ;
 
 
@@ -98,7 +98,7 @@ $8000 # pc set, \ Forcing a two-word jump. The target will be adjusted later.
 \ Begin compilation, then append a "starter" node as the first entry.
 \ For DCPU-16, the return address is on the hardware stack, which is our data
 \ stack. So we pop it and push it to RSP (in the code compiled by +starter).
-: ,docol ( -- ) begin-comp   +starter ;
+: ,docol ( record -- ) begin-comp   +starter ;
 
 \ \ Effectively the default does-code for CREATEd words without a DOES>.
 \ \ Called by a JSR dovar, so the saved PC on the stack is the pfa, and under

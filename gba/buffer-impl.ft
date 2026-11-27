@@ -26,21 +26,28 @@ REQUIRE ../host/compiler/buffered.ft
 \ Otherwise, we use a PC-relative load and a literal pool.
 VARIABLE literal-list
 
+: <assemble-pooled> ( literal-node -- )
+  code-space @   over literal>instr !   ( node )
+  literal-list @   swap                 ( tail node )
+  2 cells allocate throw                ( tail node list-pair )
+  dup literal-list !
+  2!
+  $aa # pc [+] tos ldr,                 \ Compile the dummy load
+;
+
+
 :noname ( literal-node -- )
   thumb
   {{ tos }} push,
+  dup literal>addressable? @ IF <assemble-pooled> EXIT THEN
+
   dup literal>value @ 0 256 within IF \ In range of a literal value.
     literal>value @ # tos mov,
   ELSE dup literal>value @ -255 0 within IF \ Negative byte
     literal>value @ negate #   tos mov,
     tos tos neg,
   ELSE \ Doesn't fit either way, so use the literal pool.
-    code-space @   over literal>instr !   ( node )
-    literal-list @   swap                 ( tail node )
-    2 cells allocate throw                ( tail node list-pair )
-    dup literal-list !
-    2!
-    $aa # pc [+] tos ldr,                 \ Compile the dummy load
+    <assemble-pooled>
   THEN THEN ; IS assemble-literal
 
 : pool1 ( literal-node -- )

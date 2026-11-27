@@ -73,7 +73,7 @@ CONSTANT pfa-tos-code-top
 CONSTANT pfa-tos-code
 
 : TDOES,
-  [T'] (DOES>) tliteral  [T'] compile, tcompile,
+  [T'] (DOES>) txt-literal  [T'] compile, tcompile,
   EXIT-compile,
   \ Now the dodoes-code. For STC this receives the parameter field address
   \ on the return (hardware) stack. Shift this to the data stack.

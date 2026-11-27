@@ -89,4 +89,5 @@ target :F STRING ( c-addr u "name" --    X: -- c-addr u )
     0 ?DO ( c-addr ) dup i chars + c@ tcode-c, LOOP
     drop R> R> ( 'contents u )
     tcode-align
-    (TCREATE) ,docol swap tliteral tliteral exit, ;
+    (TCREATE)   'mirror @ mirror>record @ ,docol
+    swap tliteral tliteral exit, ;

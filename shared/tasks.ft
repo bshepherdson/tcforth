@@ -179,8 +179,8 @@ target :F ACTIVATE ( C: colon-sys1 -- colon-sys2    X: task -- )
   ; IMMEDIATE
 \ On the host, the logic is basically the same.
   host acts:
-    [T'] (activate) tliteral   [T'] compile, tcompile,
-    exit,   ,docol
+    [T'] (activate) txt-literal   [T'] compile, tcompile,
+    exit,   mk-record ,docol
   ; IMPERATIVE
 target
 

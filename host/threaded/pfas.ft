@@ -29,3 +29,6 @@ data-indirect? [IF]
 [ELSE]
   : t,pfa ( -- ) ;
 [THEN]
+
+\ Returns the "record" value for this
+: mk-record ( )

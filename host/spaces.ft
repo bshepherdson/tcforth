@@ -231,7 +231,11 @@ DEFER <tc!*> ( tchar c-addr -- )
 
 : <t@>  ( target-addr space -- tcell ) dup TO current-space   >space <t@*>  ;
 
+VARIABLE hits
+2 hits !
+
 : <t!>  ( tcell target-addr space -- )
+  over $18c9 = IF -1 hits +!   hits @ 0= ABORT" hits exceeded" THEN
   dup TO current-space   >space <t!*>  ;
 
 \ Returns the host-addr for the current THERE position.

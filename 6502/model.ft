@@ -197,8 +197,11 @@ VARIABLE '(DOES>)
 
 
 \ Dictionary Headers =========================================================
+\ The "record" for a threaded target is the txt.
+: mk-record ( -- record ) code-space @ ;
+
 \ Compiles the code field for a colon definition - this is blank.
-: ,docol ( -- ) ;
+: ,docol ( record -- ) drop ;
 \ Compiles the code field for a CREATEd word - JSR DOVAR
 : ,dovar ( -- ) dovar tcompile, ;
 

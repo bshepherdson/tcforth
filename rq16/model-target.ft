@@ -46,8 +46,8 @@ CONSTANT pfa-tos-code
 
 
 : TDOES,
-  [T'] (DOES>) tliteral  [T'] compile, tcompile,
-  [T'] EXIT    tliteral  [T'] compile, tcompile,
+  [T'] (DOES>) txt-literal  [T'] compile, tcompile,
+  [T'] EXIT    txt-literal  [T'] compile, tcompile,
 
   pfa-tos-code-top pfa-tos-code DO
     i tcode@ tliteral   [T'] , tcompile,
@@ -67,9 +67,11 @@ host definitions
   ELSE false THEN ;
 
 : ?tsee-branch ( tt -- tt 0 | tt' val -1 )
-  dup tcode@ dup [T'] (0branch) =   swap [T'] (branch) = or IF
+  dup tcode@
+  dup  [T'] (0branch) record>txt =
+  swap [T'] (branch)  record>txt =   or IF
     dup tcode@ T>NAME TID. bl emit
     tcell+ dup tcode@ hex. tcell+ true ELSE false THEN ;
 
-: tsee-end? ( tt -- ? )   tcode@ [T'] EXIT = ;
+: tsee-end? ( tt -- ? )   tcode@ [T'] EXIT record>txt = ;
 : tsee-word ( tt -- tt' ) dup tcode@ t>name tid. tcell+ ;

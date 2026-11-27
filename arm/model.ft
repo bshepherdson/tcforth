@@ -121,9 +121,12 @@ label DOSTRING
   next,
 
 
+\ The "record" for a threaded target is the txt.
+: mk-record ( -- record ) code-space @ ;
+
 \ Compiles the code field (address) for a colon declaration.
 \ For DTC that means assembling a bl docol.
-: ,docol ( -- ) docol bl, ;
+: ,docol ( record -- ) drop docol bl, ;
 
 \ Compiles the bl DOVAR.
 : ,dovar ( -- ) dovar bl, ;

@@ -138,7 +138,7 @@ target :F VALUE ( x "name" --    X: -- x ) CREATE , DOES> @ ;
    host acts: create tdata, DOES> tdata@ ;
 
 target :F DEFER ( "name" --    X: ... -- ... ) CREATE ['] noop , DOES> @ execute ;
-  host acts: create [T'] noop tdata,
+  host acts: create [T'] noop tdata-xt,
     DOES> 1 ABORT" Can't call target-deferred word on the host" ;
 
 target : DEFER@ ( xt1 -- xt2 ) >body @ ;
@@ -151,7 +151,16 @@ target :F IS ( I: xt "name" --    C: "name" --   X: xt -- )
     state @ IF
       ' postpone literal postpone defer! ELSE ' defer! THEN ; IMMEDIATE
   host acts:
-    T' state @ IF txt-literal [tcompile] defer! ELSE t>body tdata! THEN ; IMPERATIVE-BOTH
+    T' state @ IF
+      ." HOST IS compiling mode for record " dup hex. cr
+      txt-literal [tcompile] defer!
+    ELSE
+      ." HOST IS interpreting mode for record " dup hex. cr
+      hex.s cr
+      t>body
+      dup hex. cr
+      tdata!
+    THEN ; IMPERATIVE-BOTH
 
 target :F ACTION-OF ( "name" -- xt )
   state @ IF ' postpone literal defer@ ELSE ' defer@ THEN ; IMMEDIATE
@@ -327,9 +336,9 @@ target :F REVEAL ( -- )
 
 host has-dictionary? [IF]
   code-space @ \ Save the old dp
-  T' :
-  ( old-dp t-xt ) code-space ! \ Pretend we're compiling there.
-  ,docol
+  T' : dup record>txt
+  ( old-dp record t-xt ) code-space ! \ Pretend we're compiling there.
+  ,docol ( old-dp )
   T' (CREATE) tcompile,
   T' ,docol   tcompile,
   T' smudge   tcompile,
@@ -337,9 +346,9 @@ host has-dictionary? [IF]
   exit,
   \ That's 6 cells with a 1-cell DOCOL.
 
-  T' ;
-  ( old-dp t-xt ) code-space !    \ Pretend we're compiling at semicolon
-  ,docol
+  T' ; dup record>txt
+  ( old-dp record t-xt ) code-space !    \ Pretend we're compiling at semicolon
+  ,docol   ( old-dp )
   EXIT-compile,
   T' reveal   tcompile,
   T' [        tcompile,
@@ -385,7 +394,7 @@ target : */MOD ( n1 n2 n3 -- n4 ) >R M* R> sm/rem ;
 target : */    ( n1 n2 n3 -- n4 ) */MOD nip ;
 
 target :F :noname ( C: -- xt ) here ,docol postpone ] ;
-  host acts: code-space @ ,docol   postpone target meta] ;
+  host acts: mk-record dup ,docol   postpone target meta] ;
 
 
 \ REQUIRE ====================================================================

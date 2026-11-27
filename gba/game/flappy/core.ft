@@ -248,4 +248,4 @@ VARIABLE flap-counter
     pipes-tail \ Precomputes the next slice of background.
   AGAIN ;
 
-host T' game-start entry-point tcode!
+host T' game-start entry-point tcode-xt!

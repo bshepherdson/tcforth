@@ -43,8 +43,8 @@ host definitions
   'EXIT @ tliteral   [T'] compile, tcompile, ;
 
 : TDOES,
-  [T'] (DOES>) tliteral  [T'] compile, tcompile,
-  [T'] EXIT    tliteral  [T'] compile, tcompile,
+  [T'] (DOES>) txt-literal  [T'] compile, tcompile,
+  [T'] EXIT    txt-literal  [T'] compile, tcompile,
 
   \ The dodoes-code here gets the PFA in lr, so it needs to:
   \ (1) push TOS; (2a) lr tos mov, (3) docol bl,

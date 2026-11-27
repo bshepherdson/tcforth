@@ -57,10 +57,10 @@ host definitions
   'EXIT @ tliteral   [T'] compile, tcompile, ;
 
 : TDOES,
-  [T'] (DOES>) tliteral  [T'] compile, tcompile,
-  [T'] EXIT    tliteral  [T'] compile, tcompile,
-  $817b        tliteral  [T'] c,       tcompile,
-  docol        tliteral  [T'] c,       tcompile, ;
+  [T'] (DOES>) txt-literal  [T'] compile, tcompile,
+  [T'] EXIT    txt-literal  [T'] compile, tcompile,
+  $817b        tliteral     [T'] c,       tcompile,
+  docol        tliteral     [T'] c,       tcompile, ;
 
 
 \ Debugging helpers ==========================================================
@@ -72,9 +72,10 @@ host definitions
   ELSE false THEN ;
 
 : ?tsee-branch ( tt -- tt 0 | tt' val -1 )
-  dup t@ dup [T'] (0branch) =   swap [T'] (branch) = or IF
+  dup t@ dup [T'] (0branch) record>txt =
+  swap       [T'] (branch)  record>txt =   or IF
     dup t@ T>NAME TID. bl emit
     tcell+ dup t@ hex. tcell+ true ELSE false THEN ;
 
-: tsee-end? ( tt -- ? )   t@ [T'] EXIT = ;
+: tsee-end? ( tt -- ? )   t@ [T'] EXIT record>txt = ;
 : tsee-word ( tt -- tt' ) dup t@ t>name tid. tcell+ ;

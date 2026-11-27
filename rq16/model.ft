@@ -134,9 +134,12 @@ VARIABLE 'EXIT   \ These get populated later.
 
 
 \ Dictionary headers =========================================================
+\ The "record" for a threaded target is the txt.
+: mk-record ( -- record ) code-space @ ;
+
 \ Compiles the code field for a colon definition.
 \ In ITC this is the address of DOCOL.
-: ,docol ( -- ) docol tcode, ;
+: ,docol ( record -- ) drop docol tcode, ;
 
 \ Compiles the code field for a CREATEd word.
 : ,dovar ( -- ) dovar tcode, ;

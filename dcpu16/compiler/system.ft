@@ -26,22 +26,22 @@ host REQUIRE ../../host/metacompiler.ft
 
 \ Now an interleaved dance of shared and target-specific metacompiled code.
 host REQUIRE ../../shared/basics.ft
-host REQUIRE branches.ft               \ Target-specific branching helpers.
-host REQUIRE ../../shared/control-structures.ft
-host REQUIRE ../../shared/exceptions.ft
+host ?stack-clear REQUIRE branches.ft   \ Target-specific branching helpers.
+host ?stack-clear REQUIRE ../../shared/control-structures.ft
+host ?stack-clear REQUIRE ../../shared/exceptions.ft
 \ There's no machine-specific target model w/o a target, but the shared
 \ model-target contains a bunch of "if the target doesn't define FOO, add it"
-host REQUIRE ../../shared/model-target.ft
-host REQUIRE ../perf.ft
+host ?stack-clear REQUIRE ../../shared/model-target.ft
+host ?stack-clear REQUIRE ../perf.ft
 
-host REQUIRE ../../shared/input.ft
-host REQUIRE ../../shared/core2.ft
-host REQUIRE ../../shared/user-area.ft
-host REQUIRE ../../shared/refill.ft
-host REQUIRE ../lib.ft                    \ Division etc. helpers
-host REQUIRE ../hardware.ft               \ Hardware handling
-host REQUIRE ../../shared/output.ft
-host REQUIRE ../../shared/error-messages.ft
+host ?stack-clear REQUIRE ../../shared/input.ft
+host ?stack-clear REQUIRE ../../shared/core2.ft
+host ?stack-clear REQUIRE ../../shared/user-area.ft
+host ?stack-clear REQUIRE ../../shared/refill.ft
+host ?stack-clear REQUIRE ../lib.ft                    \ Division etc. helpers
+host ?stack-clear REQUIRE ../hardware.ft               \ Hardware handling
+host ?stack-clear REQUIRE ../../shared/output.ft
+host ?stack-clear REQUIRE ../../shared/error-messages.ft
 
 host structures?   [IF] REQUIRE ../../shared/structs.ft host [THEN]
 host multitasking? [IF] REQUIRE ../../shared/tasks.ft   host [THEN]
@@ -54,5 +54,6 @@ host debugging?    [IF]
   host REQUIRE ../debugging.ft
 host [THEN]
 
-host REQUIRE ../intro.ft                  \ DCPU-16/Risque-16 HW init; intro msg
-host REQUIRE ../../shared/init.ft         \ Shared init code.
+host ?stack-clear REQUIRE ../intro.ft                  \ DCPU-16/Risque-16 HW init; intro msg
+host ?stack-clear REQUIRE ../../shared/init.ft         \ Shared init code.
+host ?stack-clear

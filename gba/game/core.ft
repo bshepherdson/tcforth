@@ -17,4 +17,4 @@ target definitions
   run-gba-tests
   expose main-loop ;
 
-host T' game-start entry-point tcode!
+host T' game-start entry-point tcode-xt!

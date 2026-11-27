@@ -57,10 +57,10 @@ code-space @ b,   \ A dummy jump for now that will be adjusted later.
 \ `($ + 4) OR 1`, where `$` is the address of (first opcode of) the `BL`
 \ instruction itself.
 \ So that's the right pointer, except for the extra 1 on it.
-: DOES, ( -- xt-does )
+: DOES, ( -- does-record )
   compiling @ IF done-comp THEN
-  code-space @ \ Capture the xt of the does code
-  begin-comp +dodoes ;
+  mk-record dup begin-comp ( record )
+  +dodoes ;
 
 
 \ Opens a nonprimitive definition, compiling any boilerplate that it needs.
@@ -70,7 +70,7 @@ code-space @ b,   \ A dummy jump for now that will be adjusted later.
 \ For Thumb, the return address is in `lr`, and we always save it to the return
 \ stack for safety, for now. But that's the job of `assemble-starter`; see the
 \ gba/buffer-impl.ft.
-: ,docol ( -- ) begin-comp   +starter ;
+: ,docol ( record -- ) begin-comp   +starter ;
 
 
 \ CREATEd words and DOES> ====================================================

@@ -185,7 +185,7 @@ target :F POSTPONE ( "name" -- )
 
 target :F ['] ( "name" --    X: -- xt )
     ' postpone literal ; IMMEDIATE
-  host acts: T' tliteral ; IMPERATIVE
+  host acts: T' txt-literal ; IMPERATIVE
 
 
 host REQUIRE case.ft

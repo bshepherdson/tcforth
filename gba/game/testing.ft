@@ -119,4 +119,4 @@ VARIABLE res-y
   flip-test-results expose
   BEGIN AGAIN ;
 
-host T' run-gba-tests entry-point tcode!
+host T' run-gba-tests entry-point tcode-xt!

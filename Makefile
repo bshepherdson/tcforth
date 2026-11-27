@@ -19,8 +19,10 @@ ARM_PREFIX ?= arm-none-eabi-
 
 GBA_EMU ?= mGBA
 GBA_EMU_FLAGS ?=
+
 # Make globs aren't recursive (** acts like *), so use find for nested sources.
-GBA_SRCS := $(shell find host arm gba shared -name '*.ft')
+HOST_SRCS := $(shell find host shared -name '*.ft')
+GBA_SRCS  := $(shell find arm gba -name '*.ft')
 
 VICE_C64 ?= x64sc
 VICE_C64_FLAGS ?= -nativemonitor \
@@ -31,21 +33,21 @@ VICE_C64_FLAGS ?= -nativemonitor \
 		  -fs8 .
 
 # DCPU-16 ====================================================================
-forth-dcpu16.bin: host/*.ft dcpu16/*.ft dcpu16/**/*.ft shared/*.ft
+forth-dcpu16.bin: $(HOST_SRCS) dcpu16/*.ft dcpu16/**/*.ft
 	$(FORTH) dcpu16/preamble.ft \
 		-e "' spaces::single IS default-spaces!" \
 		dcpu16/system.ft dcpu16/disks.ft \
 		-e 'host :noname S" $@" ; IS tcforth-output' \
 		dcpu16/finalize.ft -e 'bye'
 
-forth-dcpu16-separate.bin: host/*.ft dcpu16/**/*.ft shared/*.ft
+forth-dcpu16-separate.bin: $(HOST_SRCS) dcpu16/**/*.ft
 	$(FORTH) dcpu16/preamble.ft \
 		-e "' spaces::separate IS default-spaces!" \
 		dcpu16/system.ft dcpu16/disks.ft \
 		-e 'host :noname S" $@" ; IS tcforth-output' \
 		dcpu16/finalize.ft -e 'bye'
 
-forth-dcpu16-copying.bin: host/*.ft dcpu16/**/*.ft shared/*.ft
+forth-dcpu16-copying.bin: $(HOST_SRCS) dcpu16/**/*.ft
 	$(FORTH) dcpu16/preamble.ft \
 		-e "' spaces::copying IS default-spaces!" \
 		dcpu16/system.ft dcpu16/disks.ft \
@@ -77,7 +79,7 @@ test-dcpu16-copying: forth-dcpu16-copying.bin test_multi.disk test.dcs FORCE
 
 
 # Native compiled DCPU-16 apps ===============================================
-app-dcpu16-nc.bin: host/*.ft dcpu16/*.ft dcpu16/**/*.ft shared/*.ft exp/*.ft
+app-dcpu16-nc.bin: $(HOST_SRCS) dcpu16/*.ft dcpu16/**/*.ft exp/*.ft
 	$(FORTH) dcpu16/compiler/preamble.ft \
 		dcpu16/compiler/system.ft \
 		-e 'host definitions :noname S" $@" ; IS tcforth-output' \
@@ -87,7 +89,7 @@ app-dcpu16-nc.bin: host/*.ft dcpu16/*.ft dcpu16/**/*.ft shared/*.ft exp/*.ft
 run-dcpu16-nc: app-dcpu16-nc.bin FORCE
 	$(EMULATOR) -disk $(DCPU_DISK) $<
 
-test-dcpu16-nc.bin: host/*.ft dcpu16/*.ft dcpu16/**/*.ft shared/*.ft exp/*.ft test_cmp/*.ft
+test-dcpu16-nc.bin: $(HOST_SRCS) dcpu16/*.ft dcpu16/**/*.ft exp/*.ft test_cmp/*.ft
 	$(FORTH) dcpu16/compiler/preamble.ft \
 		dcpu16/compiler/system.ft \
 		-e 'host definitions :noname S" $@" ; IS tcforth-output' \
@@ -100,21 +102,21 @@ test-dcpu16-nc: test-dcpu16-nc.bin FORCE
 
 # Risque-16 ==================================================================
 # My RISC-style, Thumb-inspired "competitor" in the DCPU cinematic universe.
-forth-rq16.bin: host/*.ft rq16/*.ft shared/*.ft dcpu16/*.ft
+forth-rq16.bin: $(HOST_SRCS) rq16/*.ft dcpu16/*.ft
 	$(FORTH) rq16/preamble.ft \
 		-e "' spaces::single IS default-spaces!" \
 		rq16/system.ft dcpu16/disks.ft \
 		-e 'host :noname S" $@" ; IS tcforth-output' \
 		rq16/finalize.ft -e 'bye'
 
-forth-rq16-separate.bin: host/*.ft rq16/*.ft shared/*.ft dcpu16/*.ft
+forth-rq16-separate.bin: $(HOST_SRCS) rq16/*.ft dcpu16/*.ft
 	$(FORTH) rq16/preamble.ft \
 		-e "' spaces::separate IS default-spaces!" \
 		rq16/system.ft dcpu16/disks.ft \
 		-e 'host :noname S" $@" ; IS tcforth-output' \
 		rq16/finalize.ft -e 'bye'
 
-forth-rq16-copying.bin: host/*.ft rq16/*.ft shared/*.ft dcpu16/*.ft
+forth-rq16-copying.bin: $(HOST_SRCS) rq16/*.ft dcpu16/*.ft
 	$(FORTH) rq16/preamble.ft \
 		-e "' spaces::copying IS default-spaces!" \
 		rq16/system.ft dcpu16/disks.ft \
@@ -138,7 +140,7 @@ test-rq16-copying: forth-rq16-copying.bin test_single.disk test.dcs FORCE
 
 # Mocha 86k ==================================================================
 # My 32-bit big brother to the DCPU-16.
-forth-mocha86k.bin: host/*.ft mocha86k/*.ft shared/*.ft dcpu16/*.ft
+forth-mocha86k.bin: $(HOST_SRCS) mocha86k/*.ft dcpu16/*.ft
 	$(FORTH) mocha86k/main.ft dcpu16/disks.ft mocha86k/tail.ft \
 		-e 'S" forth-mocha86k.bin" dump bye'
 
@@ -152,17 +154,17 @@ test-mocha86k: forth-mocha86k.bin test_single.disk test-long.dcs FORCE
 		forth-mocha86k.bin
 
 # ARMv7 32-bit (bare metal) ==================================================
-forth-arm.bin: host/*.ft arm/*.ft shared/*.ft $(EXTRA_FILES)
+forth-arm.bin: $(HOST_SRCS) arm/*.ft $(EXTRA_FILES)
 	$(FORTH) arm/preamble.ft -e "' spaces::single IS default-spaces!" \
 		arm/system.ft $(EXTRA_FILES) -e 'host :noname S" $@" ; IS tcforth-output' \
 		arm/finalize.ft -e 'bye'
 
-forth-arm-separate.bin: host/*.ft arm/*.ft shared/*.ft $(EXTRA_FILES)
+forth-arm-separate.bin: $(HOST_SRCS) arm/*.ft $(EXTRA_FILES)
 	$(FORTH) arm/preamble.ft -e "' spaces::separate IS default-spaces!" \
 		arm/system.f $(EXTRA_FILES) -e 'host :noname S" $@" ; IS tcforth-output' \
 		arm/finalize.ft -e 'bye'
 
-forth-arm-copying.bin: host/*.ft arm/*.ft shared/*.ft $(EXTRA_FILES)
+forth-arm-copying.bin: $(HOST_SRCS) arm/*.ft $(EXTRA_FILES)
 	$(FORTH) arm/preamble.ft -e "' spaces::copying IS default-spaces!" \
 		arm/system.f $(EXTRA_FILES) -e 'host :noname S" $@" ; IS tcforth-output' \
 		arm/finalize.ft -e 'bye'
@@ -175,17 +177,17 @@ run-arm-separate: forth-arm-separate.bin
 run-arm-copying: forth-arm-copying.bin
 	$(ARM_QEMU) $(ARM_QEMU_FLAGS) -kernel $<
 
-forth-arm-tests.bin: host/*.ft arm/*.ft shared/*.ft test/*.ft
+forth-arm-tests.bin: $(HOST_SRCS) arm/*.ft test/*.ft
 	$(FORTH) arm/preamble.ft -e "' spaces::single IS default-spaces!" \
 		arm/system.ft -e 'host :noname S" $@" ; IS tcforth-output' \
 		arm/embedding.ft arm/finalize.ft -e 'bye'
 
-forth-arm-separate-tests.bin: host/*.ft arm/*.ft shared/*.ft test/*.ft
+forth-arm-separate-tests.bin: $(HOST_SRCS) arm/*.ft test/*.ft
 	$(FORTH) arm/preamble.ft -e "' spaces::separate IS default-spaces!" \
 		arm/system.ft -e 'host :noname S" $@" ; IS tcforth-output' \
 		arm/embedding.ft arm/finalize.ft -e 'bye'
 
-forth-arm-copying-tests.bin: host/*.ft arm/*.ft shared/*.ft test/*.ft
+forth-arm-copying-tests.bin: $(HOST_SRCS) arm/*.ft test/*.ft
 	$(FORTH) arm/preamble.ft -e "' spaces::copying IS default-spaces!" \
 		arm/system.ft -e 'host :noname S" $@" ; IS tcforth-output' \
 		arm/embedding.ft arm/finalize.ft -e 'bye'
@@ -198,15 +200,15 @@ test-arm-copying: forth-arm-copying-tests.bin test_multi.disk FORCE
 	$(ARM_QEMU) $(ARM_QEMU_FLAGS) -kernel $<
 
 # Bonus tests for ARM and Thumb assemblers
-test-arm-asm: arm/*.ft host/*.ft shared/*.ft FORCE
+test-arm-asm: arm/*.ft $(HOST_SRCS) FORCE
 	$(FORTH) arm/assembler-test.ft
 
-test-thumb-asm: arm/*.ft host/*.ft shared/*.ft FORCE
+test-thumb-asm: arm/*.ft $(HOST_SRCS) FORCE
 	$(FORTH) arm/thumb-asm-test.ft
 
 
 # ARM OS with Hardware =======================================================
-forth-armos.bin: host/*.ft arm/*.ft arm/os/*.ft arm/os/**/*.ft shared/*.ft
+forth-armos.bin: $(HOST_SRCS) arm/*.ft arm/os/*.ft arm/os/**/*.ft
 	$(FORTH) arm/preamble.ft -e "' spaces::single IS default-spaces!" \
 		arm/system.ft arm/os/main.ft -e 'host :noname S" $@" ; IS tcforth-output' \
 		arm/finalize.ft -e 'bye'
@@ -215,7 +217,7 @@ run-armos: forth-armos.bin FORCE
 	$(ARM_QEMU) $(ARM_QEMU_FLAGS) -kernel $<
 
 # Gameboy Advance ============================================================
-forth-gba.bin: $(GBA_SRCS)
+forth-gba.bin: $(HOST_SRCS) $(GBA_SRCS)
 	$(FORTH) gba/preamble.ft gba/system.ft gba/game/core.ft \
 		-e 'host :noname S" $@" ; IS tcforth-output' \
 		gba/finalize.ft -e 'bye'
@@ -223,7 +225,7 @@ forth-gba.bin: $(GBA_SRCS)
 run-gba: forth-gba.bin FORCE
 	$(GBA_EMU) $(GBA_EMU_FLAGS) $<
 
-forth-tester.gba: $(GBA_SRCS) test_cmp/*.ft
+forth-tester.gba: $(HOST_SRCS) $(GBA_SRCS) test_cmp/*.ft
 	$(FORTH) gba/preamble.ft gba/system.ft gba/game/testing.ft \
 		-e 'host :noname S" $@" ; IS tcforth-output' \
 		gba/finalize.ft -e 'bye'
@@ -231,7 +233,7 @@ forth-tester.gba: $(GBA_SRCS) test_cmp/*.ft
 test-gba-core: forth-tester.gba FORCE
 	$(GBA_EMU) $(GBA_EMU_FLAGS) $<
 
-flappy.gba: $(GBA_SRCS)
+flappy.gba: $(HOST_SRCS) $(GBA_SRCS)
 	$(FORTH) gba/preamble.ft gba/system.ft gba/game/flappy/core.ft \
 		-e 'host :noname S" $@" ; IS tcforth-output' \
 		gba/finalize.ft -e 'bye'
@@ -240,12 +242,12 @@ run-flappy: flappy.gba FORCE
 	$(GBA_EMU) $(GBA_EMU_FLAGS) $<
 
 # Commodore 64 ===============================================================
-forth-c64.prg: host/*.ft 6502/*.ft shared/*.ft
+forth-c64.prg: $(HOST_SRCS) 6502/*.ft
 	$(FORTH) 6502/preamble.ft -e "' spaces::single IS default-spaces!" \
 		6502/system.ft -e 'host :noname S" $@" ; IS tcforth-output' \
 		6502/finalize.ft -e 'bye'
 
-forth-c64-test.prg: host/*.ft 6502/*.ft shared/*.ft
+forth-c64-test.prg: $(HOST_SRCS) 6502/*.ft
 	$(FORTH) 6502/preamble.ft -e "' spaces::single IS default-spaces!" \
 		6502/system.ft -e 'host :noname S" $@" ; IS tcforth-output' \
 		6502/test-tail.ft \

@@ -139,11 +139,11 @@ end-structure
 target definitions
 
 target :F 0BRANCH,
-    [ host T' (0BRANCH) tliteral target ] compile,   here 0 , ;
+    [ host T' (0BRANCH) txt-literal target ] compile,   here 0 , ;
   host acts: 0branch, ;
 
 target :F BRANCH,
-    [ host T' (BRANCH) tliteral target ] compile,   here 0 , ;
+    [ host T' (BRANCH) txt-literal target ] compile,   here 0 , ;
   host acts: branch, ;
 
 target :F !DEST ( dest slot -- )       !  ;   host acts: !dest ;

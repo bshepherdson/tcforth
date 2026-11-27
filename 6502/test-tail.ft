@@ -38,4 +38,4 @@ VARIABLE empty-stack-xt
   ." Tests passed!" cr
   quit ;
 
-host   T' run-tests   entry-point tcode!
+host   T' run-tests   entry-point tcode-xt!

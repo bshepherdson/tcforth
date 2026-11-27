@@ -159,7 +159,7 @@ target :F IS ( I: xt "name" --    C: "name" --   X: xt -- )
       hex.s cr
       t>body
       dup hex. cr
-      tdata!
+      tdata-xt!
     THEN ; IMPERATIVE-BOTH
 
 target :F ACTION-OF ( "name" -- xt )

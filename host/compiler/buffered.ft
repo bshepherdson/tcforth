@@ -362,13 +362,15 @@ end-structure
   txt-locations @ over txt.next !
   txt-locations ! ;
 
-: <backfill1> ( txt-loc -- )
+: <backfill> ( txt-loc -- )
+  dup 0= IF drop EXIT THEN
+  dup txt.next @ RECURSE
   dup txt.record @   record>txt ( txt-loc txt )
   over txt.token @              ( txt-loc txt token )
   rot  txt.!-xt  @   execute ;
 
 : backfill-txts ( -- )
-  txt-locations @ BEGIN ?dup WHILE dup <backfill1>   txt.next @ REPEAT ;
+  txt-locations @ <backfill> ;
 
 \ Updates this literal's value in the compiled code. It must have a pool-slot
 \ set, so the [literal] record should have the literal>addressable? flag set.
@@ -392,6 +394,13 @@ end-structure
 : tcode-xt! ( record t-addr -- )
   over xt-needed!
   ['] tcode! bookmark-txt ;
+
+\ Works like tdata! but explicitly stores the txt of a record, which may not be
+\ defined yet. The backfill process is simply `tdata!` with the given t-addr as
+\ the "token".
+: tdata-xt! ( record t-addr -- )
+  over xt-needed!
+  ['] tdata! bookmark-txt ;
 
 \ Works like tdata, but explicitly stores the txt of a record, which may not be
 \ defined yet. The backfill process is simply `tdata!` with the current

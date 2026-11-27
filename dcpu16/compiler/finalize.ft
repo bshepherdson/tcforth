@@ -3,9 +3,6 @@
 
 -1 '.intro ! \ Dummy intro just to stop some incompatible code from running.
 
-host REQUIRE ../../shared/finalizing.ft
-host definitions
-
 \ This needs to be the last lines in the target compilation.
 \ But not for non-interactive applications.
 \ host latest        latest0 tcode!
@@ -24,6 +21,8 @@ host T' main   entry-point tcode-xt!
 \ Actually run the compiler to generate code for everything!
 drain-all
 backfill-txts
+
+host REQUIRE ../../shared/finalizing.ft
 
 ." entry-point is at " entry-point tcode@ hex. cr
 

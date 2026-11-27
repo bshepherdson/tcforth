@@ -30,5 +30,14 @@ data-indirect? [IF]
   : t,pfa ( -- ) ;
 [THEN]
 
-\ Returns the "record" value for this
-: mk-record ( )
+\ Returns the "record" for a new word. For threaded targets the record is the
+\ target xt, which is the next code-space address.
+: mk-record ( -- record ) code-space @ ;
+
+\ Storing xts. On threaded targets the record *is* the target xt and is known
+\ immediately, so there's nothing to backfill later. These are the threaded
+\ counterparts of the words in host/compiler/buffered.ft.
+: tcode-xt! ( record t-addr -- ) tcode! ;
+: tdata-xt! ( record t-addr -- ) tdata! ;
+: tdata-xt, ( record -- )        tdata, ;
+: record>txt ( record -- txt ) ;

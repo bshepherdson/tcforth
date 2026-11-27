@@ -234,13 +234,9 @@ VARIABLE cmp-depth
 
 : !compiling ( -- ) compiling @ 0= ABORT" Cannot comp+ outside a definition" ;
 
-VARIABLE log-nodes
-log-nodes OFF
-
 \ Appends the given node to the current definition.
 : comp+ ( bufnode -- )
   !compiling
-  \ log-nodes @ IF dup .node THEN
   compiling @ bufword>tail @ ?dup IF ( bufnode tail )
     over compiling @ bufword>tail ! ( bufnode tail )
     insert-after ( )
@@ -442,20 +438,6 @@ DEFER assemble-dodoes  ( dodoes-bufnode  -- )
 : +dodoes  ( -- )
   buftype-dodoes  ['] assemble-dodoes  [bufnode] new-bufnode drop ;
 
-
-
-\ FIXME: Remove this, it's for debugging.
-2VARIABLE latched-node
-CREATE backed-up 256 allot
-
-: latch-node! ( bufnode size -- )
-  2dup latched-node 2!
-  backed-up swap move ;
-
-: !check-node ( -- )
-  latched-node 2@ backed-up swap 0 DO ( current saved )
-    over i + c@   over i + c@   <> ABORT" diverged"
-  LOOP 2drop ;
 
 
 \ Expressions ================================================================

@@ -111,46 +111,12 @@ target definitions
 
 host [THEN] target definitions
 
-host log-nodes ON target
-
 \ Basic startup
 : boot  ( -- )
   init-data   init-hardware
   \ TODO: This phrasing keeps appearing - some helper for it would be good.
   [ host multitasking? [IF] target ] init-multi [ host [THEN] target ]
   10 base ! ;
-
-\ host definitions
-\ : .nodes ( -- )
-\   last-compiled @ bufword>head @
-\   BEGIN ?dup WHILE
-\     dup .node
-\     bufnode>next @
-\   REPEAT ;
-\ .nodes
-\ native bye log-nodes OFF target
-
-host
-last-compiled @
-bufword>head @
-bufnode>next @
-bufnode>next @
-bufnode>next @
-[literal] latch-node!
-
-!check-node
-target
-
-\ : ! ( x a -- )
-\   dup problem-node WITHIN ABORT" ONOES"
-\   ! ;
-\
-\ : c! ( x a -- )
-\   dup problem-node WITHIN ABORT" ONOES"
-\   c! ;
-\
-\ host
-\ target definitions
 
 
 \ Interactive start: COLD calls boot, prints the intro, and QUITs.
